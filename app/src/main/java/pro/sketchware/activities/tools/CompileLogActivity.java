@@ -44,8 +44,16 @@ public class CompileLogActivity extends BaseAppCompatActivity {
     private static final String PREFERENCE_WRAPPED_TEXT = "wrapped_text";
     private static final String PREFERENCE_USE_MONOSPACED_FONT = "use_monospaced_font";
     private static final String PREFERENCE_FONT_SIZE = "font_size";
+    private static final int DISPLAY_MODE_BOTTOM = 0;
+    private static final int DISPLAY_MODE_TOP = 1;
+    private static final int DISPLAY_MODE_ALL = 2;
+    private static final int MAX_DISPLAY_CHARS = 150_000;
+    private static final int MAX_AI_LOG_CHARS = 10_000;
+
     private CompileErrorSaver compileErrorSaver;
     private SharedPreferences logViewerPreferences;
+    private volatile String fullRawLog = "";
+    private int logDisplayMode = DISPLAY_MODE_BOTTOM;
 
     private CompileLogBinding binding;
 
@@ -78,10 +86,12 @@ public class CompileLogActivity extends BaseAppCompatActivity {
         compileErrorSaver = new CompileErrorSaver(sc_id);
 
         binding.copyButton.setOnClickListener(v -> {
-            CharSequence logText = binding.tvCompileLog.getText();
-            if (logText != null && logText.length() > 0) {
+            String sourceText = !fullRawLog.isEmpty()
+                    ? fullRawLog
+                    : (binding.tvCompileLog.getText() != null ? binding.tvCompileLog.getText().toString() : "");
+            if (!sourceText.isEmpty()) {
                 android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Compile Log", logText));
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Compile Log", sourceText));
                 SketchwareUtil.toast(Helper.getResString(R.string.toast_copied_to_clipboard));
             }
         });
@@ -90,6 +100,7 @@ public class CompileLogActivity extends BaseAppCompatActivity {
             if (compileErrorSaver.logFileExists()) {
                 compileErrorSaver.deleteSavedLogs();
                 getIntent().removeExtra("error");
+                fullRawLog = "";
                 SketchwareUtil.toast(Helper.getResString(R.string.toast_compile_logs_cleared));
             } else {
                 SketchwareUtil.toast(Helper.getResString(R.string.toast_no_compile_logs));
@@ -101,11 +112,13 @@ public class CompileLogActivity extends BaseAppCompatActivity {
         final String wrapTextLabel = "Wrap text";
         final String monospacedFontLabel = "Monospaced font";
         final String fontSizeLabel = "Font size";
+        final String displayScopeLabel = "Log view scope";
 
         PopupMenu options = new PopupMenu(this, binding.formatButton);
         options.getMenu().add(wrapTextLabel).setCheckable(true).setChecked(getWrappedTextPreference());
         options.getMenu().add(monospacedFontLabel).setCheckable(true).setChecked(getMonospacedFontPreference());
         options.getMenu().add(fontSizeLabel);
+        options.getMenu().add(displayScopeLabel);
 
         options.setOnMenuItemClickListener(menuItem -> {
             switch (menuItem.getTitle().toString()) {
@@ -118,6 +131,7 @@ public class CompileLogActivity extends BaseAppCompatActivity {
                     toggleMonospacedText(menuItem.isChecked());
                 }
                 case fontSizeLabel -> changeFontSizeDialog();
+                case displayScopeLabel -> changeDisplayModeDialog();
                 default -> {
                     return false;
                 }
@@ -137,20 +151,81 @@ public class CompileLogActivity extends BaseAppCompatActivity {
         }
     }
 
+    private void changeDisplayModeDialog() {
+        final String[] items = {
+                "Bottom (Latest lines)",
+                "Top (First lines)",
+                "All (Full log)"
+        };
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Log view scope")
+                .setSingleChoiceItems(items, logDisplayMode, (dialog, which) -> {
+                    logDisplayMode = which;
+                    dialog.dismiss();
+                    if (!fullRawLog.isEmpty()) {
+                        binding.tvCompileLog.setText(getString(R.string.ai_explain_loading_title));
+                        binding.tvCompileLog.setTextIsSelectable(false);
+                        renderColoredLogAsync(fullRawLog);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void setErrorText() {
-        String error = getIntent().getStringExtra("error");
-        if (error == null) error = compileErrorSaver.getLogsFromFile();
-        if (error == null) {
-            binding.noContentLayout.setVisibility(View.VISIBLE);
-            binding.optionsLayout.setVisibility(View.GONE);
+        String directError = getIntent().getStringExtra("error");
+        if (directError != null) {
+            fullRawLog = directError;
+            renderColoredLogAsync(directError);
             return;
         }
 
         binding.optionsLayout.setVisibility(View.VISIBLE);
         binding.noContentLayout.setVisibility(View.GONE);
+        binding.tvCompileLog.setText(getString(R.string.ai_explain_loading_title));
+        binding.tvCompileLog.setTextIsSelectable(false);
 
-        binding.tvCompileLog.setText(CompileLogHelper.getColoredLogs(this, error));
-        binding.tvCompileLog.setTextIsSelectable(true);
+        new Thread(() -> {
+            String loaded = compileErrorSaver.getLogsFromFile();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (loaded == null) {
+                    fullRawLog = "";
+                    binding.noContentLayout.setVisibility(View.VISIBLE);
+                    binding.optionsLayout.setVisibility(View.GONE);
+                    return;
+                }
+                fullRawLog = loaded;
+                renderColoredLogAsync(loaded);
+            });
+        }).start();
+    }
+
+    private void renderColoredLogAsync(String rawError) {
+        final boolean isLarge = rawError.length() > MAX_DISPLAY_CHARS;
+        final String textToColor;
+        if (!isLarge || logDisplayMode == DISPLAY_MODE_ALL) {
+            textToColor = rawError;
+        } else if (logDisplayMode == DISPLAY_MODE_TOP) {
+            textToColor = rawError.substring(0, MAX_DISPLAY_CHARS)
+                    + "\n\n... [Truncated remaining log lines; showing first " + MAX_DISPLAY_CHARS + " chars] ...";
+        } else {
+            textToColor = "... [Truncated older log lines; showing latest " + MAX_DISPLAY_CHARS + " chars] ...\n\n"
+                    + rawError.substring(rawError.length() - MAX_DISPLAY_CHARS);
+        }
+
+        final boolean allowSelection = !isLarge || logDisplayMode != DISPLAY_MODE_ALL;
+
+        new Thread(() -> {
+            CharSequence colored = CompileLogHelper.getColoredLogs(this, textToColor);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                binding.optionsLayout.setVisibility(View.VISIBLE);
+                binding.noContentLayout.setVisibility(View.GONE);
+                binding.tvCompileLog.setText(colored);
+                binding.tvCompileLog.setTextIsSelectable(allowSelection);
+            });
+        }).start();
     }
 
     private void applyLogViewerPreferences() {
@@ -227,9 +302,10 @@ public class CompileLogActivity extends BaseAppCompatActivity {
     }
     
     private void explainLogWithAI() {
-        CharSequence cs = binding.tvCompileLog.getText();
-        String logText = cs != null ? cs.toString().trim() : "";
-        if (logText.isEmpty()) {
+        String sourceLog = !fullRawLog.isEmpty()
+                ? fullRawLog.trim()
+                : (binding.tvCompileLog.getText() != null ? binding.tvCompileLog.getText().toString().trim() : "");
+        if (sourceLog.isEmpty()) {
             SketchwareUtil.toastError(getString(R.string.compile_log_no_log_to_analyze));
             return;
         }
@@ -237,6 +313,8 @@ public class CompileLogActivity extends BaseAppCompatActivity {
             SketchwareUtil.toastError(getString(R.string.common_message_check_network));
             return;
         }
+
+        final String logText = prepareLogForAi(sourceLog, MAX_AI_LOG_CHARS);
 
         // Diálogo de carregamento com Lottie
         View loadingView = LayoutInflater.from(this).inflate(R.layout.dialog_ai_layout_loading, null);
@@ -267,6 +345,7 @@ public class CompileLogActivity extends BaseAppCompatActivity {
                         prompt
                 );
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     try {
                         progressDialog.dismiss();
                     } catch (Exception ignored) {
@@ -275,6 +354,7 @@ public class CompileLogActivity extends BaseAppCompatActivity {
                 });
             } catch (IOException e) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     try {
                         progressDialog.dismiss();
                     } catch (Exception ignored) {
@@ -283,6 +363,7 @@ public class CompileLogActivity extends BaseAppCompatActivity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     try {
                         progressDialog.dismiss();
                     } catch (Exception ignored) {
@@ -291,6 +372,19 @@ public class CompileLogActivity extends BaseAppCompatActivity {
                 });
             }
         }).start();
+    }
+
+    private String prepareLogForAi(String content, int maxChars) {
+        if (content == null || content.length() <= maxChars) {
+            return content == null ? "" : content;
+        }
+        int safeMax = Math.max(0, maxChars - 40);
+        String tail = content.substring(content.length() - safeMax);
+        int firstNewLine = tail.indexOf('\n');
+        if (firstNewLine > 0 && firstNewLine < tail.length() - 1) {
+            tail = tail.substring(firstNewLine + 1);
+        }
+        return "... [Earlier log lines omitted] ...\n" + tail;
     }
     
     private void showScrollableDialog(String title, String content) {
