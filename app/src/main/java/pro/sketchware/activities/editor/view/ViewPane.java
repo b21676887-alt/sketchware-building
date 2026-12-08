@@ -1134,45 +1134,73 @@ public class ViewPane extends RelativeLayout {
     }
 
     private void updateLayout(View view, ViewBean viewBean) {
+        if (view == null || viewBean == null || viewBean.layout == null) {
+            return;
+        }
         if (crashlytics != null) crashlytics.log("ViewPane: Updating layout");
+        Context ctx = (getContext() != null) ? getContext() : context;
+        if (ctx == null) {
+            return;
+        }
+    
         LayoutBean layoutBean = viewBean.layout;
         int width = layoutBean.width;
         int height = layoutBean.height;
         if (width > 0) {
-            width = (int) ViewUtil.dpToPx(getContext(), (float) viewBean.layout.width);
+            width = (int) ViewUtil.dpToPx(ctx, (float) layoutBean.width);
         }
         if (height > 0) {
-            height = (int) ViewUtil.dpToPx(getContext(), (float) viewBean.layout.height);
+            height = (int) ViewUtil.dpToPx(ctx, (float) layoutBean.height);
         }
-
-        int leftMargin = (int) ViewUtil.dpToPx(getContext(), (float) viewBean.layout.marginLeft);
-        int topMargin = (int) ViewUtil.dpToPx(getContext(), (float) viewBean.layout.marginTop);
-        int rightMargin = (int) ViewUtil.dpToPx(getContext(), (float) viewBean.layout.marginRight);
-        int bottomMargin = (int) ViewUtil.dpToPx(getContext(), (float) viewBean.layout.marginBottom);
-
-        if (viewBean.layout.backgroundResColor == null) {
-            int bg = viewBean.layout.backgroundColor;
+    
+        int leftMargin = (int) ViewUtil.dpToPx(ctx, (float) layoutBean.marginLeft);
+        int topMargin = (int) ViewUtil.dpToPx(ctx, (float) layoutBean.marginTop);
+        int rightMargin = (int) ViewUtil.dpToPx(ctx, (float) layoutBean.marginRight);
+        int bottomMargin = (int) ViewUtil.dpToPx(ctx, (float) layoutBean.marginBottom);
+    
+        if (layoutBean.backgroundResColor == null) {
+            int bg = layoutBean.backgroundColor;
             // 0xffffff = LayoutBean default «unset» — LayoutGenerator omits android:background; do not apply
             // 0x00FFFFFF as setBackgroundColor would be fully transparent (alpha 0) and breaks preview.
             if (bg == 0xffffff) {
                 if (view instanceof ItemButton || view instanceof ItemEditText || view instanceof ItemMaterialButton) {
                     view.setBackgroundColor(bg);
-                } else {
+                } else if (!(view instanceof ItemRadioButton)) {
                     view.setBackground(null);
                 }
             } else if (bg == 0) {
                 if (view instanceof ItemButton || view instanceof ItemEditText || view instanceof ItemMaterialButton) {
                     view.setBackgroundColor(bg);
-                } else {
+                } else if (!(view instanceof ItemRadioButton)) {
                     view.setBackground(null);
                 }
             } else {
                 view.setBackgroundColor(bg);
             }
         } else {
-            view.setBackgroundColor(PropertiesUtil.parseColor(colorResourceResolver.getColorValue(context, viewBean.layout.backgroundResColor, 3, material3LibraryManager.canUseNightVariantColors())));
+            int resolvedColor = 0;
+            if (colorResourceResolver != null) {
+                boolean nightVariant = material3LibraryManager != null && material3LibraryManager.canUseNightVariantColors();
+                String colorValue = colorResourceResolver.getColorValue(ctx, layoutBean.backgroundResColor, 3, nightVariant);
+                if (colorValue != null) {
+                    resolvedColor = PropertiesUtil.parseColor(colorValue);
+                }
+            }
+            if (resolvedColor != 0) {
+                view.setBackgroundColor(resolvedColor);
+            } else if (!(view instanceof ItemRadioButton)) {
+                view.setBackground(null);
+            }
         }
-        if (viewBean.parentType == ViewBean.VIEW_TYPE_LAYOUT_LINEAR) {
+    
+        ViewParent parent = view.getParent();
+        boolean useLinearParams = (parent instanceof LinearLayout)
+                || viewBean.parentType == ViewBean.VIEW_TYPE_LAYOUT_LINEAR
+                || viewBean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_RADIOGROUP;
+        boolean useRelativeParams = !(parent instanceof LinearLayout)
+                && ((parent instanceof RelativeLayout) || viewBean.parentType == ViewBean.VIEW_TYPE_LAYOUT_RELATIVE);
+    
+        if (useLinearParams) {
             LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(width, height);
             layoutParams2.setMargins(leftMargin, topMargin, rightMargin, bottomMargin);
             LayoutBean layoutBean3 = viewBean.layout;
@@ -1183,7 +1211,7 @@ public class ViewPane extends RelativeLayout {
             }
             layoutParams2.weight = viewBean.layout.weight;
             view.setLayoutParams(layoutParams2);
-        } else if (viewBean.parentType == ViewBean.VIEW_TYPE_LAYOUT_RELATIVE) {
+        } else if (useRelativeParams) {
             RelativeLayout.LayoutParams layoutParams2 = new RelativeLayout.LayoutParams(width, height);
             layoutParams2.setMargins(leftMargin, topMargin, rightMargin, bottomMargin);
             LayoutBean layoutBean3 = viewBean.layout;
@@ -1201,6 +1229,7 @@ public class ViewPane extends RelativeLayout {
             view.setLayoutParams(layoutParams3);
         }
     }
+
 
     private void updateRelativeParentViews(View view, InjectAttributeHandler handler) {
         var viewBean = handler.getBean();
