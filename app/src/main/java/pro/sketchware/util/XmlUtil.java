@@ -13,9 +13,20 @@ public class XmlUtil {
                 .replace("<", "&lt;")
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;")
-                .replace("'", "\\'")
-                .replace("\n", "&#10;")
-                .replace("\r", "&#13;");
+                .replace("'", "&apos;")
+                .replace("\r\n", "\n")
+                .replace("\r", "\n");
+    }
+
+    public static String escapeXmlAttribute(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;")
+                .replace("\r", "")
+                .replace("\n", "&#10;");
     }
 
     public static DocumentBuilderFactory newSecureDocumentBuilderFactory() {

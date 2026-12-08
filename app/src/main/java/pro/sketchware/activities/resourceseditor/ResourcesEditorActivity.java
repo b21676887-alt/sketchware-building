@@ -118,13 +118,13 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
     }
 
     private void initializeBackgroundTask(String variant) {
-        this.variant = variant;
-        stringsFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, variant, "strings.xml");
-        colorsFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, variant, "colors.xml");
-        stylesFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, variant, "styles.xml");
-        themesFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, variant, "themes.xml");
-        arrayFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, variant, "arrays.xml");
-        dimensFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, variant, "dimens.xml");
+        this.variant = variant == null ? "" : variant;
+        stringsFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, this.variant, "strings.xml");
+        colorsFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, this.variant, "colors.xml");
+        stylesFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, this.variant, "styles.xml");
+        themesFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, this.variant, "themes.xml");
+        arrayFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, this.variant, "arrays.xml");
+        dimensFilePath = SketchwarePaths.getProjectResourceValuesFilePath(sc_id, this.variant, "dimens.xml");
 
         setupViewPager();
         startBackgroundTask();
@@ -324,7 +324,7 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
         getMenuInflater().inflate(R.menu.resources_editor_menu, menu);
 
         MenuItem searchItem = menu.findItem(R.id.action_search);
-        SearchView searchView = (SearchView) searchItem.getActionView();
+        SearchView searchView = searchItem != null ? (SearchView) searchItem.getActionView() : null;
 
         if (searchView != null) {
             searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
@@ -518,7 +518,10 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_single_choice, variants);
         binding.listView.setAdapter(adapter);
         binding.listView.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-        binding.listView.setItemChecked(selectedChoice.get(), true);
+        int checkedIndex = selectedChoice.get();
+        if (checkedIndex >= 0 && checkedIndex < variants.size()) {
+            binding.listView.setItemChecked(checkedIndex, true);
+        }
 
         binding.listView.setOnItemClickListener((parent, view, which, id) -> {
             selectedChoice.set(which);
@@ -526,10 +529,10 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
             binding.input.clearFocus();
         });
 
-        if (!(selectedChoice.get() >= 0 && selectedChoice.get() < variants.size() && variants.get(selectedChoice.get()).equals("values" + variant))) {
-            binding.input.setText("values" + variant);
-        }
-        binding.input.setText(variantFullNameStarts);
+        String initialInputText = (checkedIndex >= 0 && checkedIndex < variants.size() && variants.get(checkedIndex).equals("values" + variant))
+                ? variantFullNameStarts
+                : ("values" + variant);
+        binding.input.setText(initialInputText);
 
         binding.input.addTextChangedListener(new TextWatcher() {
             private boolean isUpdating = false;
@@ -580,7 +583,12 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
                 SketchwareUtil.toastError(Helper.getResString(R.string.error_invalid_variant));
             }
         } else {
-            initializeBackgroundTask(variants.get(selectedChoice.get()).replace("values", ""));
+            int idx = selectedChoice.get();
+            if (idx >= 0 && idx < variants.size()) {
+                initializeBackgroundTask(variants.get(idx).replace("values", ""));
+            } else {
+                initializeBackgroundTask("");
+            }
         }
     }
 
@@ -644,7 +652,7 @@ public class ResourcesEditorActivity extends BaseAppCompatActivity {
             }
         });
 
-        dialog.setNegativeButton(Helper.getResString(R.string.common_word_cancel), null);
+        dialog.setNegativeButton(Helper.getResString(R.string.cancel), null);
         dialog.show();
     }
 

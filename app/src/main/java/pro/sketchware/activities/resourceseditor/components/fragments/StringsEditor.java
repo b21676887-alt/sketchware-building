@@ -57,27 +57,38 @@ public class StringsEditor extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         binding = ResourcesEditorFragmentBinding.inflate(inflater, container, false);
-        stringsEditorManager.sc_id = activity.sc_id;
+        if (activity != null) {
+            stringsEditorManager.sc_id = activity.sc_id;
+        }
         return binding.getRoot();
     }
 
     public void updateStringsList(String filePath, int updateMode, boolean hasUnsavedChangesStatus) {
-        this.filePath = filePath;
-        hasUnsavedChanges = hasUnsavedChangesStatus;
+        if (activity == null) return;
+
+        final String targetFilePath = (filePath != null && !filePath.isEmpty())
+                ? filePath
+                : activity.stringsFilePath;
+        final boolean isImportOperation = hasUnsavedChangesStatus && !Objects.equals(targetFilePath, activity.stringsFilePath);
+        final boolean preserveExistingDirtyState = this.hasUnsavedChanges && !isImportOperation;
+        final boolean nextUnsavedState = preserveExistingDirtyState || hasUnsavedChangesStatus;
+
+        this.filePath = activity.stringsFilePath;
+        this.hasUnsavedChanges = nextUnsavedState;
 
         boolean isSkippingMode = updateMode == 1;
         boolean isMergeAndReplace = updateMode == 2;
-        stringsEditorManager.isDefaultVariant = activity.variant.isEmpty();
+        stringsEditorManager.isDefaultVariant = activity.variant == null || activity.variant.isEmpty();
 
         ArrayList<HashMap<String, Object>> existingStrings = new ArrayList<>(listmap);
         HashMap<Integer, String> existingNotes = new HashMap<>(notesMap);
 
         ArrayList<HashMap<String, Object>> defaultStrings = new ArrayList<>();
-        if ((activity.variant.isEmpty() || hasUnsavedChanges) && !FileUtil.isExistFile(filePath)) {
-            String generatedContent = activity.projectFilePaths.getXMLString();
+        if ((stringsEditorManager.isDefaultVariant || nextUnsavedState) && !FileUtil.isExistFile(targetFilePath)) {
+            String generatedContent = activity.projectFilePaths != null ? activity.projectFilePaths.getXMLString() : "";
             stringsEditorManager.convertXmlStringsToListMap(generatedContent, defaultStrings);
         } else {
-            stringsEditorManager.convertXmlStringsToListMap(FileUtil.readFileIfExist(filePath), defaultStrings);
+            stringsEditorManager.convertXmlStringsToListMap(FileUtil.readFileIfExist(targetFilePath), defaultStrings);
         }
         HashMap<Integer, String> defaultNotes = new HashMap<>(stringsEditorManager.notesMap);
 
@@ -93,7 +104,7 @@ public class StringsEditor extends Fragment {
             for (HashMap<String, Object> stringMap : defaultStrings) {
                 Object keyValue = stringMap.get("key");
                 String key = keyValue != null ? keyValue.toString() : null;
-                if (existingKeys.add(key)) {
+                if (key != null && existingKeys.add(key)) {
                     listmap.add(stringMap);
                 }
             }
@@ -117,6 +128,11 @@ public class StringsEditor extends Fragment {
             listmap.addAll(defaultStrings);
         }
 
+        final boolean shouldPersistDefaultAppName = stringsEditorManager.needsDefaultAppNamePersistence && !isImportOperation;
+        if (shouldPersistDefaultAppName) {
+            this.hasUnsavedChanges = true;
+        }
+
         activity.runOnUiThread(() -> {
             if (!isAdded() || getActivity() == null || binding == null || activity.isFinishing() || activity.isDestroyed()) return;
             notesMap = rebuildNotesMap(existingStrings, existingNotes, defaultStrings, defaultNotes, listmap);
@@ -124,13 +140,15 @@ public class StringsEditor extends Fragment {
             binding.recyclerView.setAdapter(adapter);
             activity.checkForInvalidResources();
             updateNoContentLayout();
-            if (hasUnsavedChanges) {
-                this.filePath = activity.stringsFilePath;
+            this.filePath = activity.stringsFilePath;
+            if (shouldPersistDefaultAppName) {
+                saveStringsFile();
             }
         });
     }
 
     public void updateNoContentLayout() {
+        if (binding == null) return;
         if (listmap.isEmpty()) {
             binding.noContentLayout.setVisibility(View.VISIBLE);
             binding.noContentTitle.setText(String.format(Helper.getResString(R.string.resource_manager_no_list_title), Helper.getResString(R.string.resource_type_strings)));
@@ -186,11 +204,17 @@ public class StringsEditor extends Fragment {
         map.put("key", key);
         map.put("text", text);
         listmap.add(map);
-        if (!note.isEmpty()) {
-            notesMap.put(listmap.size() - 1, note);
+        int insertedIndex = listmap.size() - 1;
+        String safeNote = note == null ? "" : note.trim();
+        if (!safeNote.isEmpty()) {
+            notesMap.put(insertedIndex, safeNote);
         }
-        adapter = new StringsAdapter(activity, listmap, notesMap);
-        binding.recyclerView.setAdapter(adapter);
+        if (adapter != null) {
+            adapter.addItem(map, insertedIndex);
+        } else if (binding != null && activity != null) {
+            adapter = new StringsAdapter(activity, listmap, notesMap);
+            binding.recyclerView.setAdapter(adapter);
+        }
     }
 
     private <T> HashMap<Integer, String> rebuildNotesMap(ArrayList<T> existingItems,
@@ -208,28 +232,79 @@ public class StringsEditor extends Fragment {
             importedIndexes.put(importedItems.get(i), i);
         }
 
+        HashMap<String, String> importedNotesByKey = new HashMap<>();
+        if (importedNotes != null) {
+            for (int i = 0; i < importedItems.size(); i++) {
+                if (importedNotes.containsKey(i)) {
+                    String itemKey = extractItemKey(importedItems.get(i));
+                    if (itemKey != null && !itemKey.isEmpty()) {
+                        importedNotesByKey.putIfAbsent(itemKey, importedNotes.get(i));
+                    }
+                }
+            }
+        }
+
+        HashMap<String, String> existingNotesByKey = new HashMap<>();
+        if (existingNotes != null) {
+            for (int i = 0; i < existingItems.size(); i++) {
+                if (existingNotes.containsKey(i)) {
+                    String itemKey = extractItemKey(existingItems.get(i));
+                    if (itemKey != null && !itemKey.isEmpty()) {
+                        existingNotesByKey.putIfAbsent(itemKey, existingNotes.get(i));
+                    }
+                }
+            }
+        }
+
         HashMap<Integer, String> rebuiltNotes = new HashMap<>();
         for (int i = 0; i < finalItems.size(); i++) {
             T item = finalItems.get(i);
 
             Integer importedIndex = importedIndexes.get(item);
-            if (importedIndex != null && importedNotes.containsKey(importedIndex)) {
+            if (importedIndex != null && importedNotes != null && importedNotes.containsKey(importedIndex)) {
                 rebuiltNotes.put(i, importedNotes.get(importedIndex));
                 continue;
             }
 
             Integer existingIndex = existingIndexes.get(item);
-            if (existingIndex != null && existingNotes.containsKey(existingIndex)) {
+            if (existingIndex != null && existingNotes != null && existingNotes.containsKey(existingIndex)) {
                 rebuiltNotes.put(i, existingNotes.get(existingIndex));
+                continue;
             }
+
+            String itemKey = extractItemKey(item);
+            if (itemKey != null && !itemKey.isEmpty()) {
+                if (importedNotesByKey.containsKey(itemKey)) {
+                    rebuiltNotes.put(i, importedNotesByKey.get(itemKey));
+                } else if (existingNotesByKey.containsKey(itemKey)) {
+                    rebuiltNotes.put(i, existingNotesByKey.get(itemKey));
+                }
+            }
+        }
+
+        if (importedNotes != null && importedNotes.containsKey(importedItems.size())) {
+            rebuiltNotes.put(finalItems.size(), importedNotes.get(importedItems.size()));
+        } else if (existingNotes != null && existingNotes.containsKey(existingItems.size())) {
+            rebuiltNotes.put(finalItems.size(), existingNotes.get(existingItems.size()));
         }
 
         return rebuiltNotes;
     }
 
+    private <T> String extractItemKey(T item) {
+        if (item instanceof Map<?, ?> mapItem) {
+            Object keyObj = mapItem.get("key");
+            return keyObj != null ? keyObj.toString() : null;
+        }
+        return null;
+    }
+
     public void saveStringsFile() {
-        if (hasUnsavedChanges) {
-            XmlUtil.saveXml(filePath, stringsEditorManager.convertListMapToXmlStrings(listmap, notesMap));
+        String targetPath = (filePath != null && !filePath.isEmpty())
+                ? filePath
+                : (activity != null ? activity.stringsFilePath : null);
+        if (hasUnsavedChanges && targetPath != null && !targetPath.isEmpty()) {
+            XmlUtil.saveXml(targetPath, stringsEditorManager.convertListMapToXmlStrings(listmap, notesMap));
             hasUnsavedChanges = false;
         }
     }

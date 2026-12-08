@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -37,13 +38,40 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
     private final ArrayList<HashMap<String, Object>> originalData;
     private final ResourcesEditorActivity activity;
     private final HashMap<Integer, String> notesMap;
-    private ArrayList<HashMap<String, Object>> filteredData;
+    private final ArrayList<HashMap<String, Object>> filteredData;
+    private String currentQuery = "";
 
     public StringsAdapter(ResourcesEditorActivity activity, ArrayList<HashMap<String, Object>> data, HashMap<Integer, String> notesMap) {
         originalData = new ArrayList<>(data);
-        filteredData = data;
+        filteredData = new ArrayList<>(data);
         this.activity = activity;
         this.notesMap = notesMap;
+    }
+
+    public void addItem(HashMap<String, Object> item, int indexInSource) {
+        if (item == null) return;
+        int safeIndex = Math.max(0, Math.min(indexInSource, originalData.size()));
+        originalData.add(safeIndex, item);
+        if (matchesQuery(item, currentQuery)) {
+            filteredData.add(item);
+            notifyItemInserted(filteredData.size() - 1);
+        }
+    }
+
+    private boolean matchesQuery(HashMap<String, Object> item, String query) {
+        if (query == null || query.isEmpty()) {
+            return true;
+        }
+        String normalized = query.toLowerCase(Locale.ROOT).trim();
+        if (normalized.isEmpty()) {
+            return true;
+        }
+        Object keyObj = item.get("key");
+        Object textObj = item.get("text");
+        String key = keyObj != null ? keyObj.toString() : null;
+        String text = textObj != null ? textObj.toString() : null;
+        return (key != null && key.toLowerCase(Locale.ROOT).contains(normalized))
+                || (text != null && text.toLowerCase(Locale.ROOT).contains(normalized));
     }
 
     @NonNull
@@ -178,16 +206,13 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
     }
 
     public void filter(String query) {
-        if (query == null || query.isEmpty()) {
-            filteredData = new ArrayList<>(originalData);
+        currentQuery = query == null ? "" : query;
+        filteredData.clear();
+        if (currentQuery.isEmpty()) {
+            filteredData.addAll(originalData);
         } else {
-            filteredData = new ArrayList<>();
             for (HashMap<String, Object> item : originalData) {
-                Object keyObj = item.get("key");
-                Object textObj = item.get("text");
-                String key = keyObj != null ? keyObj.toString() : null;
-                String text = textObj != null ? textObj.toString() : null;
-                if (key != null && key.toLowerCase().contains(query) || text != null && text.toLowerCase().contains(query)) {
+                if (matchesQuery(item, currentQuery)) {
                     filteredData.add(item);
                 }
             }
@@ -196,7 +221,7 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
     }
 
     public boolean isXmlStringUsed(String key) {
-        if ("app_name".equals(key) || activity.sc_id == null) {
+        if (key == null || key.isEmpty() || "app_name".equals(key) || activity == null || activity.sc_id == null) {
             return false;
         }
 
@@ -208,10 +233,16 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
 
     private boolean isStringUsedInJavaFiles(String projectScId, ProjectDataStore projectDataManager, String key) {
         for (String javaFileName : getAllJavaFileNames(projectScId)) {
-            for (Map.Entry<String, ArrayList<BlockBean>> entry : projectDataManager.getBlockMap(javaFileName).entrySet()) {
-                for (BlockBean block : entry.getValue()) {
-                    if ("getResStr".equals(block.opCode) && key.equals(block.spec) ||
-                            "getResString".equals(block.opCode) && block.parameters != null && !block.parameters.isEmpty() && ("R.string." + key).equals(block.parameters.get(0))) {
+            Map<String, ArrayList<BlockBean>> blockMap = projectDataManager.getBlockMap(javaFileName);
+            if (blockMap == null) continue;
+            for (Map.Entry<String, ArrayList<BlockBean>> entry : blockMap.entrySet()) {
+                ArrayList<BlockBean> blocks = entry.getValue();
+                if (blocks == null) continue;
+                for (BlockBean block : blocks) {
+                    if (block == null) continue;
+                    if (("getResStr".equals(block.opCode) && key.equals(block.spec))
+                            || ("getResString".equals(block.opCode) && block.parameters != null && !block.parameters.isEmpty() && ("R.string." + key).equals(block.parameters.get(0)))
+                            || (block.parameters != null && containsStringReference(block.parameters, key))) {
                         return true;
                     }
                 }
@@ -220,14 +251,51 @@ public class StringsAdapter extends RecyclerView.Adapter<StringsAdapter.ViewHold
         return false;
     }
 
+    private boolean containsStringReference(ArrayList<String> parameters, String key) {
+        String rStringRef = "R.string." + key;
+        String atStringRef = "@string/" + key;
+        for (String param : parameters) {
+            if (rStringRef.equals(param) || atStringRef.equals(param)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isStringUsedInXmlFiles(String projectScId, ProjectDataStore projectDataManager, String key) {
+        String stringRef = "@string/" + key;
         for (String xmlFileName : getAllXmlFileNames(projectScId)) {
-            for (ViewBean view : projectDataManager.getViews(xmlFileName)) {
-                if (view != null && view.text != null && ("@string/" + key).equals(view.text.text) ||
-                        view != null && view.text != null && ("@string/" + key).equals(view.text.hint)) {
+            ArrayList<ViewBean> views = projectDataManager.getViews(xmlFileName);
+            if (views == null) continue;
+            for (ViewBean view : views) {
+                if (view == null) continue;
+                if (view.text != null && (stringRef.equals(view.text.text) || stringRef.equals(view.text.hint))) {
+                    return true;
+                }
+                if (containsStringRefInObject(view, stringRef)) {
                     return true;
                 }
             }
+        }
+        return false;
+    }
+
+    private boolean containsStringRefInObject(Object obj, String stringRef) {
+        if (obj == null) return false;
+        if (obj instanceof CharSequence cs) {
+            return stringRef.contentEquals(cs);
+        }
+        if (obj instanceof Map<?, ?> map) {
+            for (Object v : map.values()) {
+                if (containsStringRefInObject(v, stringRef)) return true;
+            }
+            return false;
+        }
+        if (obj instanceof Iterable<?> iterable) {
+            for (Object element : iterable) {
+                if (containsStringRefInObject(element, stringRef)) return true;
+            }
+            return false;
         }
         return false;
     }
