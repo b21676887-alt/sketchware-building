@@ -139,7 +139,9 @@ public class StringResourceResolver {
         if (rawValue == null) {
             return "";
         }
-        return rawValue.replace("\r\n", "\n").replace("\r", "\n");
+        return rawValue.replace("\r\n", "\n")
+                .replace("\r", "\n")
+                .replace("\\n", "\n");
     }
 
     public boolean isXmlStringsExist(ArrayList<HashMap<String, Object>> listMap, String value) {

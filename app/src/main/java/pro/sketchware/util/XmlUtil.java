@@ -15,7 +15,8 @@ public class XmlUtil {
                 .replace("\"", "&quot;")
                 .replace("'", "&apos;")
                 .replace("\r\n", "\n")
-                .replace("\r", "\n");
+                .replace("\r", "\n")
+                .replace("\n", "\\n");
     }
 
     public static String escapeXmlAttribute(String value) {
