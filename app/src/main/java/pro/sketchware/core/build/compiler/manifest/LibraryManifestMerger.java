@@ -1,5 +1,7 @@
 package pro.sketchware.core.build.compiler.manifest;
 
+import android.util.Log;
+
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -29,6 +31,8 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
+import pro.sketchware.util.FileUtil;
+
 /**
  * Merges the AndroidManifest.xml files of a project's libraries into the app's manifest,
  * following the default rules of the Gradle manifest merger: the app manifest wins,
@@ -40,11 +44,14 @@ import javax.xml.transform.stream.StreamResult;
  * merging them keeps generated apps in sync with whichever library versions are bundled.
  */
 public final class LibraryManifestMerger {
+    private static final String TAG = "LibraryManifestMerger";
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
     private static final String TOOLS_NS = "http://schemas.android.com/tools";
     private static final Set<String> ROOT_LEVEL_DECLARATIONS = Set.of(
             "uses-permission", "uses-permission-sdk-23", "permission", "permission-group",
             "permission-tree", "uses-feature");
+    private static final Set<String> CLASS_NAME_COMPONENTS = Set.of(
+            "activity", "activity-alias", "service", "receiver", "provider");
 
     private LibraryManifestMerger() {
     }
@@ -67,23 +74,29 @@ public final class LibraryManifestMerger {
                     new String(Files.readAllBytes(appManifest.toPath()), StandardCharsets.UTF_8));
             Document app = builder.parse(new InputSource(new StringReader(appContent)));
             Element appRoot = app.getDocumentElement();
+            String appPackageName = resolveAppPackageName(appRoot, applicationId);
 
             List<Document> libraries = new ArrayList<>();
+            List<String> libraryPackages = new ArrayList<>();
             for (File manifest : libraryManifests) {
                 if (manifest.isFile()) {
                     String content = new String(Files.readAllBytes(manifest.toPath()), StandardCharsets.UTF_8)
                             .replace("${applicationId}", applicationId);
                     content = ManifestNamespaces.declareUsedPrefixes(content);
-                    libraries.add(builder.parse(new InputSource(new StringReader(content))));
+                    Document libDoc = builder.parse(new InputSource(new StringReader(content)));
+                    libraries.add(libDoc);
+                    libraryPackages.add(resolveLibraryPackageName(libDoc.getDocumentElement(), manifest));
                 }
             }
 
             Set<String> removed = new HashSet<>();
             int requiredMinSdk = 0;
-            for (Document library : libraries) {
+            for (int i = 0; i < libraries.size(); i++) {
+                Document library = libraries.get(i);
+                String libPackage = libraryPackages.get(i);
                 for (Element element : childElements(library.getDocumentElement())) {
                     if (isRemoval(element)) {
-                        removed.add(key(element));
+                        removed.add(key(element, libPackage));
                     } else if (element.getTagName().equals("uses-sdk")) {
                         requiredMinSdk = Math.max(requiredMinSdk, parseInt(element.getAttributeNS(ANDROID_NS, "minSdkVersion")));
                     }
@@ -91,23 +104,25 @@ public final class LibraryManifestMerger {
             }
 
             Element appApplication = firstChild(appRoot, "application");
-            for (Document library : libraries) {
+            for (int i = 0; i < libraries.size(); i++) {
+                Document library = libraries.get(i);
+                String libPackage = libraryPackages.get(i);
                 for (Element element : childElements(library.getDocumentElement())) {
-                    if (isRemoval(element) || removed.contains(key(element))) {
+                    if (isRemoval(element) || removed.contains(key(element, libPackage))) {
                         continue;
                     }
                     String tag = element.getTagName();
                     if (ROOT_LEVEL_DECLARATIONS.contains(tag)) {
-                        if (findMatching(appRoot, element) == null) {
-                            appRoot.insertBefore(importStripped(app, element), appApplication);
+                        if (findMatching(appRoot, element, appPackageName, libPackage) == null) {
+                            appRoot.insertBefore(importStripped(app, element, libPackage), appApplication);
                         }
                     } else if (tag.equals("queries")) {
-                        mergeQueries(app, appRoot, appApplication, element);
+                        mergeQueries(app, appRoot, appApplication, element, libPackage);
                     } else if (tag.equals("application") && appApplication != null) {
                         copyMissingAttributes(element, appApplication);
                         for (Element component : childElements(element)) {
-                            if (!isRemoval(component) && !removed.contains(key(component))) {
-                                mergeElement(app, appApplication, component);
+                            if (!isRemoval(component) && !removed.contains(key(component, libPackage))) {
+                                mergeElement(app, appApplication, component, appPackageName, libPackage);
                             }
                         }
                     }
@@ -123,7 +138,7 @@ public final class LibraryManifestMerger {
         }
     }
 
-    private static void mergeQueries(Document app, Element appRoot, Element appApplication, Element libraryQueries) {
+    private static void mergeQueries(Document app, Element appRoot, Element appApplication, Element libraryQueries, String libPackage) {
         Element queries = firstChild(appRoot, "queries");
         if (queries == null) {
             queries = app.createElement("queries");
@@ -135,15 +150,19 @@ public final class LibraryManifestMerger {
         }
         for (Element query : childElements(libraryQueries)) {
             if (existing.add(canonical(query))) {
-                queries.appendChild(importStripped(app, query));
+                queries.appendChild(importStripped(app, query, libPackage));
             }
         }
     }
 
-    private static void mergeElement(Document app, Element parent, Element libraryElement) {
-        Element existing = findMatching(parent, libraryElement);
+    private static void mergeElement(Document app, Element parent, Element libraryElement, String appPackage, String libPackage) {
+        if ("provider".equals(libraryElement.getTagName()) && hasConflictingProviderAuthority(parent, libraryElement, appPackage, libPackage)) {
+            return;
+        }
+
+        Element existing = findMatching(parent, libraryElement, appPackage, libPackage);
         if (existing == null) {
-            parent.appendChild(importStripped(app, libraryElement));
+            parent.appendChild(importStripped(app, libraryElement, libPackage));
             return;
         }
         if (!hasName(libraryElement)) {
@@ -152,18 +171,48 @@ public final class LibraryManifestMerger {
         }
         copyMissingAttributes(libraryElement, existing);
         for (Element child : childElements(libraryElement)) {
-            mergeElement(app, existing, child);
+            mergeElement(app, existing, child, appPackage, libPackage);
         }
     }
 
-    private static Element findMatching(Element parent, Element element) {
+    private static boolean hasConflictingProviderAuthority(Element parent, Element libraryProvider, String appPackage, String libPackage) {
+        String incomingAuthorities = libraryProvider.getAttributeNS(ANDROID_NS, "authorities");
+        if (incomingAuthorities == null || incomingAuthorities.isEmpty()) {
+            return false;
+        }
+
+        String incomingClassName = qualifyClassName(name(libraryProvider), libPackage);
+        for (Element candidate : childElements(parent)) {
+            if (!"provider".equals(candidate.getTagName())) {
+                continue;
+            }
+            String existingAuthorities = candidate.getAttributeNS(ANDROID_NS, "authorities");
+            if (incomingAuthorities.equals(existingAuthorities)) {
+                String existingClassName = qualifyClassName(name(candidate), appPackage);
+                if (!existingClassName.equals(incomingClassName)) {
+                    Log.w(TAG, "Skipping provider with conflicting authorities '" + incomingAuthorities
+                            + "': existing=" + existingClassName + ", incoming=" + incomingClassName);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Element findMatching(Element parent, Element element, String parentPackage, String elementPackage) {
         boolean named = hasName(element);
         String canonical = named ? null : canonical(element);
+        String targetQualifiedName = named ? qualifyComponentName(element, name(element), elementPackage) : null;
         for (Element candidate : childElements(parent)) {
             if (!candidate.getTagName().equals(element.getTagName())) {
                 continue;
             }
-            if (named ? name(candidate).equals(name(element)) : canonical(candidate).equals(canonical)) {
+            if (named) {
+                String candidateQualifiedName = qualifyComponentName(candidate, name(candidate), parentPackage);
+                if (candidateQualifiedName.equals(targetQualifiedName)) {
+                    return candidate;
+                }
+            } else if (canonical(candidate).equals(canonical)) {
                 return candidate;
             }
         }
@@ -181,10 +230,90 @@ public final class LibraryManifestMerger {
         }
     }
 
-    private static Node importStripped(Document app, Element element) {
+    private static Node importStripped(Document app, Element element, String libPackage) {
         Element imported = (Element) app.importNode(element, true);
+        qualifyRelativeComponentNames(imported, libPackage);
         stripToolsAttributes(imported);
         return imported;
+    }
+
+    private static void qualifyRelativeComponentNames(Element element, String packageName) {
+        if (packageName != null && !packageName.isEmpty()) {
+            String tagName = element.getTagName();
+            if (CLASS_NAME_COMPONENTS.contains(tagName)) {
+                qualifyAndroidAttribute(element, "name", packageName);
+                if ("activity-alias".equals(tagName)) {
+                    qualifyAndroidAttribute(element, "targetActivity", packageName);
+                }
+            }
+        }
+        for (Element child : childElements(element)) {
+            qualifyRelativeComponentNames(child, packageName);
+        }
+    }
+
+    private static void qualifyAndroidAttribute(Element element, String attributeName, String packageName) {
+        if (!element.hasAttributeNS(ANDROID_NS, attributeName)) {
+            return;
+        }
+        String currentValue = element.getAttributeNS(ANDROID_NS, attributeName);
+        String qualifiedValue = qualifyClassName(currentValue, packageName);
+        if (!currentValue.equals(qualifiedValue)) {
+            element.setAttributeNS(ANDROID_NS, "android:" + attributeName, qualifiedValue);
+        }
+    }
+
+    private static String qualifyComponentName(Element element, String className, String packageName) {
+        if (CLASS_NAME_COMPONENTS.contains(element.getTagName())) {
+            return qualifyClassName(className, packageName);
+        }
+        return className;
+    }
+
+    private static String qualifyClassName(String className, String packageName) {
+        if (className == null || className.isEmpty() || packageName == null || packageName.isEmpty()) {
+            return className == null ? "" : className;
+        }
+        if (className.startsWith(".")) {
+            return packageName + className;
+        }
+        if (className.indexOf('.') == -1) {
+            return packageName + "." + className;
+        }
+        return className;
+    }
+
+    private static String resolveAppPackageName(Element appRoot, String fallbackApplicationId) {
+        if (appRoot != null) {
+            String pkg = appRoot.getAttribute("package");
+            if (pkg != null && !pkg.trim().isEmpty()) {
+                return pkg.trim();
+            }
+        }
+        return fallbackApplicationId == null ? "" : fallbackApplicationId.trim();
+    }
+
+    private static String resolveLibraryPackageName(Element manifestElement, File manifestFile) {
+        if (manifestElement != null) {
+            String pkg = manifestElement.getAttribute("package");
+            if (pkg != null && !pkg.trim().isEmpty()) {
+                return pkg.trim();
+            }
+        }
+        if (manifestFile != null && manifestFile.getParentFile() != null) {
+            File configFile = new File(manifestFile.getParentFile(), "config");
+            if (configFile.isFile()) {
+                try {
+                    String configPkg = FileUtil.readFile(configFile.getAbsolutePath());
+                    if (configPkg != null && !configPkg.trim().isEmpty()) {
+                        return configPkg.trim();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Failed to read package name from config: " + configFile.getAbsolutePath(), e);
+                }
+            }
+        }
+        return "";
     }
 
     private static void stripToolsAttributes(Element element) {
@@ -216,6 +345,11 @@ public final class LibraryManifestMerger {
 
     private static String key(Element element) {
         return element.getTagName() + "|" + name(element);
+    }
+
+    private static String key(Element element, String packageName) {
+        String qualified = qualifyComponentName(element, name(element), packageName);
+        return element.getTagName() + "|" + qualified;
     }
 
     private static String canonical(Element element) {

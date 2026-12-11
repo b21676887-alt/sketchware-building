@@ -304,11 +304,7 @@ public class ResourceCompiler {
         private List<File> getLibraryManifests() {
             List<File> manifests = new ArrayList<>();
             for (BuiltInLibrary library : buildHelper.builtInLibraryManager.getLibraries()) {
-                if (!library.hasResources()) {
-                    continue;
-                }
-                File libResDir = new File(BuiltInLibraries.getLibraryResourcesPath(library.getName()));
-                File libDir = libResDir.getParentFile();
+                File libDir = BuiltInLibraries.getLibraryPath(library.getName());
                 if (libDir != null) {
                     File manifestFile = new File(libDir, "AndroidManifest.xml");
                     if (manifestFile.isFile()) {
