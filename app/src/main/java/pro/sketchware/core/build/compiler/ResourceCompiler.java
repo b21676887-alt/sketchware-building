@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 
 import pro.sketchware.core.project.BuiltInLibrary;
 import pro.sketchware.core.build.ProjectBuilder;
@@ -23,6 +24,7 @@ import pro.sketchware.util.LogUtil;
 import pro.sketchware.SketchApplication;
 import pro.sketchware.util.BinaryExecutor;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.core.build.compiler.manifest.LibraryManifestMerger;
 
 /**
  * A class responsible for compiling a Project's resources.
@@ -150,6 +152,26 @@ public class ResourceCompiler {
             if (progressListener != null)
                 progressListener.onProgressUpdate("Linking resources with AAPT2...", 10);
 
+            linkingAssertFileExists(buildHelper.projectFilePaths.androidManifestPath);
+            File mergedManifest = new File(buildHelper.projectFilePaths.binDirectoryPath,
+                    "merged_manifest" + File.separator + "AndroidManifest.xml");
+            int requiredMinSdk;
+            try {
+                requiredMinSdk = LibraryManifestMerger.merge(
+                        new File(buildHelper.projectFilePaths.androidManifestPath),
+                        getLibraryManifests(),
+                        buildHelper.projectFilePaths.packageName,
+                        mergedManifest);
+            } catch (IOException e) {
+                throw new SimpleException(e.getMessage());
+            }
+            int configuredMinSdk = buildHelper.settings.getMinSdkVersion();
+            int minSdk = Math.max(configuredMinSdk, requiredMinSdk);
+            if (minSdk > configuredMinSdk) {
+                LogUtil.w(TAG + ":l", "Raising minSdkVersion from " + configuredMinSdk + " to " + minSdk
+                        + ", required by the project's libraries");
+            }
+
             ArrayList<String> args = new ArrayList<>();
             args.add(aapt2.getAbsolutePath());
             args.add("link");
@@ -162,7 +184,7 @@ public class ResourceCompiler {
             args.add("--no-version-transitions");
 
             args.add("--min-sdk-version");
-            args.add(String.valueOf(buildHelper.settings.getMinSdkVersion()));
+            args.add(String.valueOf(minSdk));
             args.add("--target-sdk-version");
             args.add(buildHelper.settings.getValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
 
@@ -255,10 +277,9 @@ public class ResourceCompiler {
             args.add("--proguard");
             args.add(buildHelper.projectFilePaths.proguardAaptRules);
 
-            /* Add AndroidManifest.xml */
-            linkingAssertFileExists(buildHelper.projectFilePaths.androidManifestPath);
+            /* Add merged AndroidManifest.xml */
             args.add("--manifest");
-            args.add(buildHelper.projectFilePaths.androidManifestPath);
+            args.add(mergedManifest.getAbsolutePath());
 
             /* Use the generated R.java for used libraries */
             String extraPackages = buildHelper.getLibraryPackageNames();
@@ -278,6 +299,30 @@ public class ResourceCompiler {
                 LogUtil.e(TAG + ":l", executor.getLog());
                 throw new SimpleException(executor.getLog());
             }
+        }
+
+        private List<File> getLibraryManifests() {
+            List<File> manifests = new ArrayList<>();
+            for (BuiltInLibrary library : buildHelper.builtInLibraryManager.getLibraries()) {
+                File libResDir = new File(BuiltInLibraries.getLibraryResourcesPath(library.getName()));
+                File libDir = libResDir.getParentFile();
+                if (libDir != null) {
+                    File manifestFile = new File(libDir, "AndroidManifest.xml");
+                    if (manifestFile.isFile()) {
+                        manifests.add(manifestFile);
+                    }
+                }
+            }
+            for (String localLibraryResDirectory : buildHelper.localLibraryManager.getResLocalLibrary()) {
+                File localLibraryDirectory = new File(localLibraryResDirectory).getParentFile();
+                if (localLibraryDirectory != null) {
+                    File manifestFile = new File(localLibraryDirectory, "AndroidManifest.xml");
+                    if (manifestFile.isFile()) {
+                        manifests.add(manifestFile);
+                    }
+                }
+            }
+            return manifests;
         }
 
         private void compileProjectResources(String outputPath) throws SimpleException, MissingFileException {

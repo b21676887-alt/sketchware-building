@@ -15,7 +15,6 @@ import android.content.BroadcastReceiver;
 import android.util.Log;
 import android.content.ComponentName;
 import android.content.Intent;
-import android.util.Pair;
 
 import pro.sketchware.beans.ProjectFileBean;
 import com.google.gson.Gson;
@@ -31,7 +30,6 @@ import pro.sketchware.core.build.BuildSettings;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.util.Helper;
 import pro.sketchware.core.codegen.AndroidManifestInjector;
-import pro.sketchware.util.library.BuiltInLibraries;
 import pro.sketchware.util.library.BuiltInLibraryManager;
 import pro.sketchware.core.project.FileResConfig;
 import pro.sketchware.util.FileUtil;
@@ -40,14 +38,14 @@ import pro.sketchware.util.xml.XmlBuilder;
 /**
  * Generates the {@code AndroidManifest.xml} for a Sketchware project.
  * <p>
- * Assembles the manifest from project configuration, producing:
+ * Assembles the base manifest from project configuration and user/component entries,
+ * delegating library-provided components, permissions, and queries to manifest merging
+ * at build time:
  * <ul>
  *   <li>Package name, version code/name, min/target SDK</li>
- *   <li>{@code <uses-permission>} tags based on used components and features</li>
+ *   <li>{@code <uses-permission>} tags based on project permissions and features</li>
  *   <li>{@code <activity>} tags for each project file with theme, orientation, and keyboard settings</li>
- *   <li>Firebase provider/service metadata</li>
- *   <li>FileProvider for camera components</li>
- *   <li>AdMob application ID metadata</li>
+ *   <li>FileProvider, AdMob application ID, Google Maps API key, and custom components</li>
  *   <li>User-injected manifest entries via {@link AndroidManifestInjector}</li>
  * </ul>
  *
@@ -118,52 +116,6 @@ public class ManifestGenerator {
     }
 
     /**
-     * Adds Firebase metadata to AndroidManifest.
-     *
-     * @param applicationTag AndroidManifest {@link XmlBuilder} object
-     */
-    private void writeFirebaseMetaData(XmlBuilder applicationTag) {
-        XmlBuilder providerTag = new XmlBuilder("provider");
-        providerTag.addAttribute("android", "name", "com.google.firebase.provider.FirebaseInitProvider");
-        providerTag.addAttribute("android", "authorities", buildConfig.packageName + ".firebaseinitprovider");
-        providerTag.addAttribute("android", "exported", "false");
-        providerTag.addAttribute("android", "initOrder", "100");
-        applicationTag.addChildNode(providerTag);
-        XmlBuilder serviceTag = new XmlBuilder("service");
-        serviceTag.addAttribute("android", "name", "com.google.firebase.components.ComponentDiscoveryService");
-        serviceTag.addAttribute("android", "exported", "false");
-        if (buildConfig.isFirebaseAuthUsed) {
-            XmlBuilder metadataTag = new XmlBuilder("meta-data");
-            metadataTag.addAttribute("android", "name", "com.google.firebase.components:com.google.firebase.auth.FirebaseAuthRegistrar");
-            metadataTag.addAttribute("android", "value", "com.google.firebase.components.ComponentRegistrar");
-            serviceTag.addChildNode(metadataTag);
-        }
-        if (buildConfig.isFirebaseDatabaseUsed) {
-            XmlBuilder metadataTag = new XmlBuilder("meta-data");
-            metadataTag.addAttribute("android", "name", "com.google.firebase.components:com.google.firebase.database.DatabaseRegistrar");
-            metadataTag.addAttribute("android", "value", "com.google.firebase.components.ComponentRegistrar");
-            serviceTag.addChildNode(metadataTag);
-        }
-        if (buildConfig.isFirebaseStorageUsed) {
-            XmlBuilder metadataTag = new XmlBuilder("meta-data");
-            metadataTag.addAttribute("android", "name", "com.google.firebase.components:com.google.firebase.storage.StorageRegistrar");
-            metadataTag.addAttribute("android", "value", "com.google.firebase.components.ComponentRegistrar");
-            serviceTag.addChildNode(metadataTag);
-        }
-        if (buildConfig.constVarComponent.isFCMUsed) {
-            XmlBuilder metadataTag = new XmlBuilder("meta-data");
-            metadataTag.addAttribute("android", "name", "com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingRegistrar");
-            metadataTag.addAttribute("android", "value", "com.google.firebase.components.ComponentRegistrar");
-            serviceTag.addChildNode(metadataTag);
-            XmlBuilder installationsMetadataTag = new XmlBuilder("meta-data");
-            installationsMetadataTag.addAttribute("android", "name", "com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsRegistrar");
-            installationsMetadataTag.addAttribute("android", "value", "com.google.firebase.components.ComponentRegistrar");
-            serviceTag.addChildNode(installationsMetadataTag);
-        }
-        applicationTag.addChildNode(serviceTag);
-    }
-
-    /**
      * Adds the Google Maps SDK API key metadata to AndroidManifest.
      *
      * @param applicationTag AndroidManifest {@link XmlBuilder} object
@@ -185,18 +137,6 @@ public class ManifestGenerator {
         usesLibraryTag.addAttribute("android", "name", "org.apache.http.legacy");
         usesLibraryTag.addAttribute("android", "required", "false");
         applicationTag.addChildNode(usesLibraryTag);
-    }
-
-    /**
-     * Adds metadata about the GMS library version (setNodeValue resource integer).
-     *
-     * @param applicationTag {@link XmlBuilder} object to add the {@code meta-data} tag to
-     */
-    private void writeGMSVersion(XmlBuilder applicationTag) {
-        XmlBuilder metadataTag = new XmlBuilder("meta-data");
-        metadataTag.addAttribute("android", "name", "com.google.android.gms.version");
-        metadataTag.addAttribute("android", "value", "@integer/google_play_services_version");
-        applicationTag.addChildNode(metadataTag);
     }
 
     /**
@@ -240,183 +180,6 @@ public class ManifestGenerator {
         applicationTag.addChildNode(serviceTag);
     }
 
-    private void writeAndroidxRoomService(XmlBuilder application) {
-        XmlBuilder invalidationService = new XmlBuilder("service");
-        invalidationService.addAttribute("android", "name", "androidx.room.MultiInstanceInvalidationService");
-        invalidationService.addAttribute("android", "directBootAware", "true");
-        invalidationService.addAttribute("android", "exported", "false");
-        application.addChildNode(invalidationService);
-    }
-
-    private void writeAndroidxStartupInitializationProvider(XmlBuilder application) {
-        var initializers = Set.of(
-                new Pair<>(builtInLibraryManager.containsLibrary(BuiltInLibraries.ANDROIDX_EMOJI2), "androidx.emoji2.text.EmojiCompatInitializer"),
-                new Pair<>(builtInLibraryManager.containsLibrary(BuiltInLibraries.ANDROIDX_LIFECYCLE_PROCESS), "androidx.lifecycle.ProcessLifecycleInitializer"),
-                new Pair<>(builtInLibraryManager.containsLibrary(BuiltInLibraries.ANDROIDX_WORK_RUNTIME), "androidx.work.WorkManagerInitializer")
-        );
-
-        if (initializers.stream().anyMatch(initializer -> initializer.first)) {
-            XmlBuilder initializationProvider = new XmlBuilder("provider");
-            initializationProvider.addAttribute("android", "name", "androidx.startup.InitializationProvider");
-            initializationProvider.addAttribute("android", "authorities", buildConfig.packageName + ".androidx-startup");
-            initializationProvider.addAttribute("android", "exported", "false");
-            for (var pair : initializers) {
-                if (pair.first) {
-                    XmlBuilder metadata = new XmlBuilder("meta-data");
-                    metadata.addAttribute("android", "name", pair.second);
-                    metadata.addAttribute("android", "value", "androidx.startup");
-                    initializationProvider.addChildNode(metadata);
-                }
-            }
-            application.addChildNode(initializationProvider);
-        }
-    }
-
-    private void writeAndroidxWorkRuntimeTags(XmlBuilder application) {
-        XmlBuilder alarmService = new XmlBuilder("service");
-        alarmService.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.SystemAlarmService");
-        alarmService.addAttribute("android", "directBootAware", "false");
-        alarmService.addAttribute("android", "enabled", "@bool/enable_system_alarm_service_default");
-        alarmService.addAttribute("android", "exported", "false");
-        application.addChildNode(alarmService);
-
-        XmlBuilder jobService = new XmlBuilder("service");
-        jobService.addAttribute("android", "name", "androidx.work.impl.background.systemjob.SystemJobService");
-        jobService.addAttribute("android", "directBootAware", "false");
-        jobService.addAttribute("android", "enabled", "@bool/enable_system_job_service_default");
-        jobService.addAttribute("android", "exported", "true");
-        jobService.addAttribute("android", "permission", "android.permission.BIND_JOB_SERVICE");
-        application.addChildNode(jobService);
-
-        XmlBuilder foregroundService = new XmlBuilder("service");
-        foregroundService.addAttribute("android", "name", "androidx.work.impl.foreground.SystemForegroundService");
-        foregroundService.addAttribute("android", "directBootAware", "false");
-        foregroundService.addAttribute("android", "enabled", "@bool/enable_system_foreground_service_default");
-        foregroundService.addAttribute("android", "exported", "false");
-        application.addChildNode(foregroundService);
-
-        XmlBuilder forceStopRunnableReceiver = new XmlBuilder("receiver");
-        forceStopRunnableReceiver.addAttribute("android", "name", "androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver");
-        forceStopRunnableReceiver.addAttribute("android", "directBootAware", "false");
-        forceStopRunnableReceiver.addAttribute("android", "enabled", "true");
-        forceStopRunnableReceiver.addAttribute("android", "exported", "false");
-        application.addChildNode(forceStopRunnableReceiver);
-
-        XmlBuilder batteryChargingReceiver = new XmlBuilder("receiver");
-        batteryChargingReceiver.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy");
-        batteryChargingReceiver.addAttribute("android", "directBootAware", "false");
-        batteryChargingReceiver.addAttribute("android", "enabled", "false");
-        batteryChargingReceiver.addAttribute("android", "exported", "false");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder connectedAction = new XmlBuilder("action");
-            connectedAction.addAttribute("android", "name", "android.intent.action.ACTION_POWER_CONNECTED");
-            intentFilter.addChildNode(connectedAction);
-            XmlBuilder disconnectedAction = new XmlBuilder("action");
-            disconnectedAction.addAttribute("android", "name", "android.intent.action.ACTION_POWER_DISCONNECTED");
-            intentFilter.addChildNode(disconnectedAction);
-            batteryChargingReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(batteryChargingReceiver);
-
-        XmlBuilder batteryNotLowReceiver = new XmlBuilder("receiver");
-        batteryNotLowReceiver.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy");
-        batteryNotLowReceiver.addAttribute("android", "directBootAware", "false");
-        batteryNotLowReceiver.addAttribute("android", "enabled", "false");
-        batteryNotLowReceiver.addAttribute("android", "exported", "false");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder okayAction = new XmlBuilder("action");
-            okayAction.addAttribute("android", "name", "android.intent.action.BATTERY_OKAY");
-            intentFilter.addChildNode(okayAction);
-            XmlBuilder lowAction = new XmlBuilder("action");
-            lowAction.addAttribute("android", "name", "android.intent.action.BATTERY_LOW");
-            intentFilter.addChildNode(lowAction);
-            batteryNotLowReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(batteryNotLowReceiver);
-
-        XmlBuilder storageNotLowReceiver = new XmlBuilder("receiver");
-        storageNotLowReceiver.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.ConstraintProxy$StorageNotLowProxy");
-        storageNotLowReceiver.addAttribute("android", "directBootAware", "false");
-        storageNotLowReceiver.addAttribute("android", "enabled", "false");
-        storageNotLowReceiver.addAttribute("android", "exported", "false");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder lowAction = new XmlBuilder("action");
-            lowAction.addAttribute("android", "name", "android.intent.action.DEVICE_STORAGE_LOW");
-            intentFilter.addChildNode(lowAction);
-            XmlBuilder okAction = new XmlBuilder("action");
-            okAction.addAttribute("android", "name", "android.intent.action.DEVICE_STORAGE_OK");
-            intentFilter.addChildNode(okAction);
-            storageNotLowReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(storageNotLowReceiver);
-
-        XmlBuilder networkStateReceiver = new XmlBuilder("receiver");
-        networkStateReceiver.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.ConstraintProxy$NetworkStateProxy");
-        networkStateReceiver.addAttribute("android", "directBootAware", "false");
-        networkStateReceiver.addAttribute("android", "enabled", "false");
-        networkStateReceiver.addAttribute("android", "exported", "false");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder action = new XmlBuilder("action");
-            action.addAttribute("android", "name", "android.net.conn.CONNECTIVITY_CHANGE");
-            intentFilter.addChildNode(action);
-            networkStateReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(networkStateReceiver);
-
-        XmlBuilder rescheduleReceiver = new XmlBuilder("receiver");
-        rescheduleReceiver.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.RescheduleReceiver");
-        rescheduleReceiver.addAttribute("android", "directBootAware", "false");
-        rescheduleReceiver.addAttribute("android", "enabled", "false");
-        rescheduleReceiver.addAttribute("android", "exported", "false");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder bootCompletedAction = new XmlBuilder("action");
-            bootCompletedAction.addAttribute("android", "name", "android.intent.action.BOOT_COMPLETED");
-            intentFilter.addChildNode(bootCompletedAction);
-            XmlBuilder timeSetAction = new XmlBuilder("action");
-            timeSetAction.addAttribute("android", "name", "android.intent.action.TIME_SET");
-            intentFilter.addChildNode(timeSetAction);
-            XmlBuilder timezoneChangedAction = new XmlBuilder("action");
-            timezoneChangedAction.addAttribute("android", "name", "android.intent.action.TIMEZONE_CHANGED");
-            intentFilter.addChildNode(timezoneChangedAction);
-            rescheduleReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(rescheduleReceiver);
-
-        XmlBuilder proxyUpdateReceiver = new XmlBuilder("receiver");
-        proxyUpdateReceiver.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.ConstraintProxyUpdateReceiver");
-        proxyUpdateReceiver.addAttribute("android", "directBootAware", "false");
-        proxyUpdateReceiver.addAttribute("android", "enabled", "@bool/enable_system_alarm_service_default");
-        proxyUpdateReceiver.addAttribute("android", "exported", "false");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder action = new XmlBuilder("action");
-            action.addAttribute("android", "name", "androidx.work.impl.background.systemalarm.UpdateProxies");
-            intentFilter.addChildNode(action);
-            proxyUpdateReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(proxyUpdateReceiver);
-
-        XmlBuilder diagnosticsReceiver = new XmlBuilder("receiver");
-        diagnosticsReceiver.addAttribute("android", "name", "androidx.work.impl.diagnostics.DiagnosticsReceiver");
-        diagnosticsReceiver.addAttribute("android", "directBootAware", "false");
-        diagnosticsReceiver.addAttribute("android", "enabled", "true");
-        diagnosticsReceiver.addAttribute("android", "exported", "true");
-        diagnosticsReceiver.addAttribute("android", "permission", "android.permission.DUMP");
-        {
-            XmlBuilder intentFilter = new XmlBuilder("intent-filter");
-            XmlBuilder action = new XmlBuilder("action");
-            action.addAttribute("android", "name", "androidx.work.diagnostics.REQUEST_DIAGNOSTICS");
-            intentFilter.addChildNode(action);
-            diagnosticsReceiver.addChildNode(intentFilter);
-        }
-        application.addChildNode(diagnosticsReceiver);
-    }
-
     /**
      * Initializes project settings and package name from the project file paths.
      * Must be called before {@link #generateManifest()}.
@@ -447,7 +210,7 @@ public class ManifestGenerator {
         } catch (NumberFormatException ignored) {
             targetSdkVersion = VAR_DEFAULT_TARGET_SDK_VERSION;
         }
-        boolean addRequestLegacyExternalStorage = targetSdkVersion == 29;
+        boolean addRequestLegacyExternalStorage = targetSdkVersion >= 28;
 
         manifestXml.addAttribute("", "package", buildConfig.packageName);
 
@@ -506,45 +269,10 @@ public class ManifestGenerator {
                 writePermission(manifestXml, s);
             }
         }
-        if (buildConfig.isAdMobEnabled) {
-            writePermission(manifestXml, "com.google.android.gms.permission.AD_ID");
-        }
-        if (builtInLibraryManager.containsLibrary(BuiltInLibraries.ANDROIDX_WORK_RUNTIME)) {
-            writePermission(manifestXml, "android.permission.WAKE_LOCK");
-            writePermission(manifestXml, "android.permission.ACCESS_NETWORK_STATE");
-            writePermission(manifestXml, "android.permission.RECEIVE_BOOT_COMPLETED");
-            writePermission(manifestXml, "android.permission.FOREGROUND_SERVICE");
-        }
-        if (buildConfig.constVarComponent.isFCMUsed) {
-            writePermission(manifestXml, Manifest.permission.WAKE_LOCK);
-            // c2dm permission removed �?not needed by Firebase Messaging 24.1.0+
-        }
         AndroidManifestInjector.injectManifestPermissions(manifestXml, buildConfig.sc_id);
 
-        if (buildConfig.isAdMobEnabled || buildConfig.isTextToSpeechUsed || buildConfig.isSpeechToTextUsed) {
+        if (buildConfig.isTextToSpeechUsed || buildConfig.isSpeechToTextUsed) {
             XmlBuilder queries = new XmlBuilder("queries");
-            if (buildConfig.isAdMobEnabled) {
-                XmlBuilder forBrowserContent = new XmlBuilder("intent");
-                {
-                    XmlBuilder action = new XmlBuilder("action");
-                    action.addAttribute("android", "name", "android.intent.action.VIEW");
-                    forBrowserContent.addChildNode(action);
-                    XmlBuilder category = new XmlBuilder("category");
-                    category.addAttribute("android", "name", "android.intent.category.BROWSABLE");
-                    forBrowserContent.addChildNode(category);
-                    XmlBuilder data = new XmlBuilder("data");
-                    data.addAttribute("android", "scheme", "https");
-                    forBrowserContent.addChildNode(data);
-                }
-                queries.addChildNode(forBrowserContent);
-                XmlBuilder forCustomTabsService = new XmlBuilder("intent");
-                {
-                    XmlBuilder action = new XmlBuilder("action");
-                    action.addAttribute("android", "name", "android.support.customtabs.action.CustomTabsService");
-                    forCustomTabsService.addChildNode(action);
-                }
-                queries.addChildNode(forCustomTabsService);
-            }
             if (buildConfig.isTextToSpeechUsed && targetSdkVersion >= 30) {
                 XmlBuilder intent = new XmlBuilder("intent");
                 XmlBuilder action = new XmlBuilder("action");
@@ -648,46 +376,10 @@ public class ManifestGenerator {
             activityTag.addAttribute("android", "theme", "@style/AppTheme.DebugActivity");
             applicationTag.addChildNode(activityTag);
         }
-        if (buildConfig.isAdMobEnabled) {
-            XmlBuilder activityTag = new XmlBuilder("activity");
-            activityTag.addAttribute("android", "name", "com.google.android.gms.ads.AdActivity");
-            activityTag.addAttribute("android", "configChanges", "keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize");
-            activityTag.addAttribute("android", "exported", "false");
-            activityTag.addAttribute("android", "theme", "@android:style/Theme.Translucent");
-            applicationTag.addChildNode(activityTag);
 
-            XmlBuilder initProvider = new XmlBuilder("provider");
-            initProvider.addAttribute("android", "name", "com.google.android.gms.ads.MobileAdsInitProvider");
-            initProvider.addAttribute("android", "authorities", buildConfig.packageName + ".mobileadsinitprovider");
-            initProvider.addAttribute("android", "exported", "false");
-            initProvider.addAttribute("android", "initOrder", "100");
-            applicationTag.addChildNode(initProvider);
-
-            XmlBuilder adService = new XmlBuilder("service");
-            adService.addAttribute("android", "name", "com.google.android.gms.ads.AdService");
-            adService.addAttribute("android", "enabled", "true");
-            adService.addAttribute("android", "exported", "false");
-            applicationTag.addChildNode(adService);
-
-            XmlBuilder testingActivity = new XmlBuilder("activity");
-            testingActivity.addAttribute("android", "name", "com.google.android.gms.ads.OutOfContextTestingActivity");
-            testingActivity.addAttribute("android", "configChanges", "keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize");
-            testingActivity.addAttribute("android", "exported", "false");
-            applicationTag.addChildNode(testingActivity);
-        }
-        if (builtInLibraryManager.containsLibrary(BuiltInLibraries.ANDROIDX_ROOM_RUNTIME)) {
-            writeAndroidxRoomService(applicationTag);
-        }
-        writeAndroidxStartupInitializationProvider(applicationTag);
-        if (builtInLibraryManager.containsLibrary(BuiltInLibraries.ANDROIDX_WORK_RUNTIME)) {
-            writeAndroidxWorkRuntimeTags(applicationTag);
-        }
-        if (buildConfig.isFirebaseEnabled || buildConfig.isAdMobEnabled || buildConfig.isMapUsed) {
-            writeGMSVersion(applicationTag);
-        }
-        if (buildConfig.isFirebaseEnabled) {
-            writeFirebaseMetaData(applicationTag);
-        }
+        // Library components, permissions, and queries (Firebase, AdMob, WorkManager, Room,
+        // AndroidX Startup, etc.) are merged from each library's AndroidManifest.xml via
+        // LibraryManifestMerger during resource linking.
         if (buildConfig.isFileProviderUsed) {
             writeFileProvider(applicationTag);
         }
