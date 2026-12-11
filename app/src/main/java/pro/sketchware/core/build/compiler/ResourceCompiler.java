@@ -313,16 +313,28 @@ public class ResourceCompiler {
                     }
                 }
             }
-            for (String localLibraryResDirectory : buildHelper.localLibraryManager.getResLocalLibrary()) {
-                File localLibraryDirectory = new File(localLibraryResDirectory).getParentFile();
-                if (localLibraryDirectory != null) {
-                    File manifestFile = new File(localLibraryDirectory, "AndroidManifest.xml");
-                    if (manifestFile.isFile()) {
-                        manifests.add(manifestFile);
+            if (isLocalLibraryManifestMergeEnabled()) {
+                for (String localLibraryResDirectory : buildHelper.localLibraryManager.getResLocalLibrary()) {
+                    File localLibraryDirectory = new File(localLibraryResDirectory).getParentFile();
+                    if (localLibraryDirectory != null) {
+                        File manifestFile = new File(localLibraryDirectory, "AndroidManifest.xml");
+                        if (manifestFile.isFile()) {
+                            manifests.add(manifestFile);
+                        }
                     }
                 }
             }
             return manifests;
+        }
+
+        private boolean isLocalLibraryManifestMergeEnabled() {
+            if (buildHelper == null || buildHelper.settings == null) {
+                return false;
+            }
+            return ProjectSettings.SETTING_GENERIC_VALUE_TRUE.equals(
+                    buildHelper.settings.getValue(
+                            ProjectSettings.SETTING_ENABLE_LOCAL_LIBRARY_MANIFEST_MERGE,
+                            ProjectSettings.SETTING_GENERIC_VALUE_FALSE));
         }
 
         private void compileProjectResources(String outputPath) throws SimpleException, MissingFileException {
