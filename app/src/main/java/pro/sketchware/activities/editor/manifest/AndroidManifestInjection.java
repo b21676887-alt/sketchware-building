@@ -25,7 +25,6 @@ import com.google.android.material.textfield.TextInputEditText;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
 
 import pro.sketchware.core.async.BackgroundTasks;
 import pro.sketchware.core.project.ProjectDataManager;
@@ -36,7 +35,6 @@ import pro.sketchware.core.build.ProjectFilePaths;
 import pro.sketchware.activities.editor.code.SrcCodeEditor;
 import pro.sketchware.util.Helper;
 import pro.sketchware.core.codegen.AndroidManifestInjector;
-import pro.sketchware.util.LogUtil;
 import pro.sketchware.widgets.CustomAttributeView;
 import pro.sketchware.R;
 import pro.sketchware.activities.editor.view.CodeViewerActivity;
@@ -60,7 +58,8 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
 
         if (getIntent().hasExtra("sc_id") && getIntent().hasExtra("file_name")) {
             sc_id = getIntent().getStringExtra("sc_id");
-            currentActivityName = getIntent().getStringExtra("file_name").replace(".java", "");
+            String rawFileName = getIntent().getStringExtra("file_name");
+            currentActivityName = rawFileName != null ? rawFileName.replace(".java", "") : "";
         } else {
             finish();
             return;
@@ -69,16 +68,26 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         setupCustomToolbar();
         checkAttrs();
         setupOptions();
+        syncManifestModeUi();
         refreshList();
         checkAttrs();
 
         binding.addActivity.setOnClickListener(v -> showAddActivityDialog());
+        binding.customManifestSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            AndroidManifestInjector.setManifestMode(
+                    sc_id,
+                    isChecked ? AndroidManifestInjector.MODE_CUSTOM : AndroidManifestInjector.MODE_DEFAULT
+            );
+            syncManifestModeUi();
+        });
+        binding.editCustomManifest.setOnClickListener(v -> showCustomManifestEditor());
     }
 
     @Override
     public void onResume() {
         super.onResume();
         checkAttrs();
+        syncManifestModeUi();
         refreshList();
     }
 
@@ -92,6 +101,46 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
 
     private String getActivitiesComponentsPath() {
         return SketchwarePaths.getAndroidManifestActivitiesComponentsPath(sc_id);
+    }
+
+    private void syncManifestModeUi() {
+        boolean customMode = AndroidManifestInjector.isCustomManifestEnabled(sc_id);
+        binding.customManifestSwitch.setOnCheckedChangeListener(null);
+        binding.customManifestSwitch.setChecked(customMode);
+        binding.customManifestSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            AndroidManifestInjector.setManifestMode(
+                    sc_id,
+                    isChecked ? AndroidManifestInjector.MODE_CUSTOM : AndroidManifestInjector.MODE_DEFAULT
+            );
+            syncManifestModeUi();
+        });
+        binding.editCustomManifest.setVisibility(customMode ? View.VISIBLE : View.GONE);
+        binding.content.setVisibility(customMode ? View.GONE : View.VISIBLE);
+        binding.addActivity.setVisibility(customMode ? View.GONE : View.VISIBLE);
+    }
+
+    private void showCustomManifestEditor() {
+        String customPath = SketchwarePaths.getCustomAndroidManifestPath(sc_id);
+        if (!FileUtil.isExistFile(customPath)) {
+            String currentContent = AndroidManifestInjector.getCustomManifestContent(sc_id);
+            if (currentContent.isEmpty()) {
+                currentContent = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n"
+                        + "    package=\"com.example.app\">\n\n"
+                        + "    <application\n"
+                        + "        android:label=\"@string/app_name\"\n"
+                        + "        android:theme=\"@style/AppTheme\">\n"
+                        + "    </application>\n\n"
+                        + "</manifest>\n";
+            }
+            FileUtil.writeFile(customPath, currentContent);
+        }
+        Intent intent = new Intent();
+        intent.setClass(getApplicationContext(), SrcCodeEditor.class);
+        intent.putExtra("content", customPath);
+        intent.putExtra("xml", "");
+        intent.putExtra("disableHeader", "");
+        intent.putExtra("title", Helper.getResString(R.string.manifest_custom_manifest_title));
+        startActivity(intent);
     }
 
     private void checkAttrs() {
@@ -125,6 +174,7 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
     }
 
     private void setupOptions() {
+        binding.cards.removeAllViews();
         List<LibraryCategoryView> options = new ArrayList<>();
 
         LibraryCategoryView basicCategoryView = new LibraryCategoryView(this);

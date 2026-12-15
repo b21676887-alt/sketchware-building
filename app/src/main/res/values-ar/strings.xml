@@ -3804,4 +3804,6 @@
     <string name="toast_enable_java1_7_reminder">تحذير: لا تدعم Java 1.7 مكتبات AndroidX الحديثة</string>
     <string name="toast_dxcannot_used_with_java">لا يمكن استخدام DX مع Java</string>
     <string name="toast_dx_dose_notsupport_java">D8 مترجم تلقائي. لا يدعم DX جافا</string>
+    <string name="manifest_edit_custom_manifest">ManiFest Custem </string>
+    <string name="manifest_custom_manifest_title">مانيفست مخصص</string>
 </resources>

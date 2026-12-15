@@ -4603,4 +4603,6 @@ Do you want to continue?</string>
     <string name="toast_dxcannot_used_with_java">Dx cannot be used with Java</string>
     <string name="toast_dx_dose_notsupport_java">D8 compiler auto-selected. Dx does not support Java</string>
     <string name="common_word_oncreate">onCreate</string>
+    <string name="manifest_edit_custom_manifest">ManiFest Custem </string>
+    <string name="manifest_custom_manifest_title">مانيفست مخصص</string>
 </resources>
