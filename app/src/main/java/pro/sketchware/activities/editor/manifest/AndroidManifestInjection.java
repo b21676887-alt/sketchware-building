@@ -3,7 +3,6 @@ package pro.sketchware.activities.editor.manifest;
 import static pro.sketchware.util.GsonUtils.getGson;
 
 import android.annotation.SuppressLint;
-import com.google.gson.JsonSyntaxException;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Menu;
@@ -15,32 +14,39 @@ import android.widget.BaseAdapter;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.ContextCompat;
 
-import pro.sketchware.activities.editor.manage.library.LibraryCategoryView;
-import pro.sketchware.activities.editor.manage.library.LibraryItemView;
-import pro.sketchware.activities.base.BaseAppCompatActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.gson.JsonSyntaxException;
 
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserException;
+import org.xmlpull.v1.XmlPullParserFactory;
+
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.editor.code.SrcCodeEditor;
+import pro.sketchware.activities.editor.manage.library.LibraryCategoryView;
+import pro.sketchware.activities.editor.manage.library.LibraryItemView;
+import pro.sketchware.activities.editor.view.CodeViewerActivity;
 import pro.sketchware.core.async.BackgroundTasks;
+import pro.sketchware.core.async.TaskHost;
+import pro.sketchware.core.build.ProjectFilePaths;
+import pro.sketchware.core.codegen.AndroidManifestInjector;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwarePaths;
-import pro.sketchware.core.async.TaskHost;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.core.build.ProjectFilePaths;
-import pro.sketchware.activities.editor.code.SrcCodeEditor;
-import pro.sketchware.util.Helper;
-import pro.sketchware.core.codegen.AndroidManifestInjector;
-import pro.sketchware.widgets.CustomAttributeView;
-import pro.sketchware.R;
-import pro.sketchware.activities.editor.view.CodeViewerActivity;
 import pro.sketchware.databinding.AndroidManifestInjectionBinding;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.ViewUtil;
+import pro.sketchware.widgets.CustomAttributeView;
 
 @SuppressLint("SetTextI18n")
 public class AndroidManifestInjection extends BaseAppCompatActivity {
@@ -49,6 +55,8 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
     private AndroidManifestInjectionBinding binding;
     private String sc_id;
     private String currentActivityName;
+    private boolean updatingMode;
+    private boolean generatingManifest;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -68,18 +76,12 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         setupCustomToolbar();
         checkAttrs();
         setupOptions();
+        setupModeControls();
         syncManifestModeUi();
         refreshList();
         checkAttrs();
 
         binding.addActivity.setOnClickListener(v -> showAddActivityDialog());
-        binding.customManifestSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            AndroidManifestInjector.setManifestMode(
-                    sc_id,
-                    isChecked ? AndroidManifestInjector.MODE_CUSTOM : AndroidManifestInjector.MODE_DEFAULT
-            );
-            syncManifestModeUi();
-        });
         binding.editCustomManifest.setOnClickListener(v -> showCustomManifestEditor());
     }
 
@@ -103,20 +105,187 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         return SketchwarePaths.getAndroidManifestActivitiesComponentsPath(sc_id);
     }
 
-    private void syncManifestModeUi() {
-        boolean customMode = AndroidManifestInjector.isCustomManifestEnabled(sc_id);
-        binding.customManifestSwitch.setOnCheckedChangeListener(null);
-        binding.customManifestSwitch.setChecked(customMode);
+    private void setupModeControls() {
+        binding.modeGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked || updatingMode) return;
+            if (checkedId == R.id.mode_custom) {
+                switchToCustom();
+            } else {
+                AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_DEFAULT);
+                syncManifestModeUi();
+            }
+        });
+
         binding.customManifestSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            AndroidManifestInjector.setManifestMode(
-                    sc_id,
-                    isChecked ? AndroidManifestInjector.MODE_CUSTOM : AndroidManifestInjector.MODE_DEFAULT
-            );
+            if (updatingMode) return;
+            if (isChecked) {
+                switchToCustom();
+            } else {
+                AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_DEFAULT);
+                syncManifestModeUi();
+            }
+        });
+
+        binding.actionEditCustom.setOnClickListener(v -> showCustomManifestEditor());
+        binding.actionLoadGenerated.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.manifest_manager_action_load_generated)
+                .setMessage(R.string.manifest_manager_load_generated_message)
+                .setPositiveButton(R.string.common_word_continue, (d, w) -> generateIntoCustom(false))
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show());
+        binding.actionValidate.setOnClickListener(v -> {
+            String error = validateManifestXml(AndroidManifestInjector.getCustomManifestContent(sc_id));
+            if (error == null) {
+                SketchwareUtil.toast(getString(R.string.manifest_manager_valid));
+            } else {
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.manifest_manager_invalid_title)
+                        .setMessage(error)
+                        .setPositiveButton(R.string.common_word_close, null)
+                        .show();
+            }
             syncManifestModeUi();
         });
-        binding.editCustomManifest.setVisibility(customMode ? View.VISIBLE : View.GONE);
-        binding.content.setVisibility(customMode ? View.GONE : View.VISIBLE);
+        binding.actionDiscardCustom.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.manifest_manager_action_discard)
+                .setMessage(R.string.manifest_manager_discard_message)
+                .setPositiveButton(R.string.common_word_delete, (d, w) -> {
+                    FileUtil.writeFile(SketchwarePaths.getCustomAndroidManifestPath(sc_id), "");
+                    AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_DEFAULT);
+                    syncManifestModeUi();
+                })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show());
+    }
+
+    private void switchToCustom() {
+        if (AndroidManifestInjector.getCustomManifestContent(sc_id).trim().isEmpty()) {
+            generateIntoCustom(true);
+        } else {
+            AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_CUSTOM);
+            syncManifestModeUi();
+        }
+    }
+
+    private void generateIntoCustom(boolean enableCustomMode) {
+        if (generatingManifest) return;
+        generatingManifest = true;
+        binding.statusProgress.setVisibility(View.VISIBLE);
+        binding.statusText.setText(R.string.manifest_manager_generating);
+
+        BackgroundTasks.callIoIfAlive(TaskHost.of(this), "AndroidManifestGenerateCustom", () -> {
+            AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_DEFAULT);
+            return new ProjectFilePaths(getApplicationContext(), sc_id).getFileSrc(
+                    "AndroidManifest.xml",
+                    ProjectDataManager.getFileManager(sc_id),
+                    ProjectDataManager.getProjectDataManager(sc_id),
+                    ProjectDataManager.getLibraryManager(sc_id));
+        }, manifest -> {
+            generatingManifest = false;
+            binding.statusProgress.setVisibility(View.GONE);
+            if (manifest == null || manifest.trim().isEmpty()) {
+                SketchwareUtil.toastError(getString(R.string.manifest_manager_generate_failed, ""));
+                if (enableCustomMode) {
+                    AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_DEFAULT);
+                }
+            } else {
+                FileUtil.writeFile(SketchwarePaths.getCustomAndroidManifestPath(sc_id), manifest);
+                if (enableCustomMode) {
+                    AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_CUSTOM);
+                }
+                SketchwareUtil.toast(getString(R.string.manifest_manager_generated_loaded));
+            }
+            syncManifestModeUi();
+        }, error -> {
+            generatingManifest = false;
+            binding.statusProgress.setVisibility(View.GONE);
+            SketchwareUtil.toastError(getString(R.string.manifest_manager_generate_failed,
+                    error == null ? "" : String.valueOf(error.getMessage())));
+            if (enableCustomMode) {
+                AndroidManifestInjector.setManifestMode(sc_id, AndroidManifestInjector.MODE_DEFAULT);
+            }
+            syncManifestModeUi();
+        });
+    }
+
+    private void syncManifestModeUi() {
+        if (generatingManifest) return;
+        boolean customMode = AndroidManifestInjector.isCustomManifestEnabled(sc_id);
+
+        updatingMode = true;
+        binding.modeGroup.check(customMode ? R.id.mode_custom : R.id.mode_generated);
+        binding.customManifestSwitch.setChecked(customMode);
+        updatingMode = false;
+
+        binding.customSection.setVisibility(customMode ? View.VISIBLE : View.GONE);
+        binding.editCustomManifest.setVisibility(View.GONE);
+        binding.generatedIgnoredNote.setVisibility(customMode ? View.VISIBLE : View.GONE);
+        binding.optionsCard.setAlpha(customMode ? 0.55f : 1f);
+        binding.content.setAlpha(customMode ? 0.55f : 1f);
         binding.addActivity.setVisibility(customMode ? View.GONE : View.VISIBLE);
+
+        if (!customMode) {
+            setStatus(R.drawable.ic_mtrl_info, R.color.colorPrimary,
+                    getString(R.string.manifest_manager_status_generated));
+            return;
+        }
+
+        String xml = AndroidManifestInjector.getCustomManifestContent(sc_id);
+        binding.customPreview.setText(previewXml(xml));
+        String error = validateManifestXml(xml);
+        if (error == null) {
+            int lines = xml.isEmpty() ? 0 : xml.split("\n", -1).length;
+            setStatus(R.drawable.ic_mtrl_shield_check, R.color.colorPrimary,
+                    getString(R.string.manifest_manager_status_custom_valid, lines));
+        } else {
+            setStatus(R.drawable.ic_mtrl_info, android.R.color.holo_red_dark,
+                    getString(R.string.manifest_manager_status_custom_invalid, error));
+        }
+    }
+
+    private void setStatus(int iconRes, int colorRes, CharSequence text) {
+        binding.statusIcon.setImageResource(iconRes);
+        binding.statusIcon.setColorFilter(ContextCompat.getColor(this, colorRes));
+        binding.statusText.setText(text);
+    }
+
+    private static String previewXml(String xml) {
+        if (xml == null || xml.isEmpty()) return "";
+        String[] lines = xml.split("\n");
+        StringBuilder out = new StringBuilder();
+        int count = Math.min(lines.length, 14);
+        for (int i = 0; i < count; i++) {
+            if (i > 0) out.append('\n');
+            out.append(lines[i]);
+        }
+        if (lines.length > count) out.append("\n…");
+        return out.toString();
+    }
+
+    private static String validateManifestXml(String xml) {
+        if (xml == null || xml.trim().isEmpty()) {
+            return "Empty XML content";
+        }
+        try {
+            XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
+            factory.setNamespaceAware(true);
+            XmlPullParser parser = factory.newPullParser();
+            parser.setInput(new StringReader(xml));
+            int eventType = parser.getEventType();
+            boolean foundManifest = false;
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.START_TAG && "manifest".equals(parser.getName())) {
+                    foundManifest = true;
+                }
+                eventType = parser.next();
+            }
+            if (!foundManifest) {
+                return "Missing <manifest> root element";
+            }
+            return null;
+        } catch (XmlPullParserException | java.io.IOException e) {
+            return e.getMessage() != null ? e.getMessage() : "Invalid XML";
+        }
     }
 
     private void showCustomManifestEditor() {
@@ -322,7 +491,6 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
 
             data.add(_item);
         }
-
         {
             HashMap<String, Object> _item = new HashMap<>();
             _item.put("name", componentName);
@@ -345,9 +513,11 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
             try {
                 data = getGson().fromJson(FileUtil.readFile(path), Helper.TYPE_MAP_LIST);
             } catch (JsonSyntaxException e) {
+                binding.activitiesEmpty.setVisibility(View.VISIBLE);
                 return;
             }
             if (data == null) {
+                binding.activitiesEmpty.setVisibility(View.VISIBLE);
                 return;
             }
             for (int i = 0; i < data.size(); i++) {
@@ -370,6 +540,7 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
             binding.activitiesListView.setAdapter(new ListAdapter(activitiesListMap));
             ((BaseAdapter) binding.activitiesListView.getAdapter()).notifyDataSetChanged();
         }
+        binding.activitiesEmpty.setVisibility(activitiesListMap.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     private void deleteActivity(int pos) {
