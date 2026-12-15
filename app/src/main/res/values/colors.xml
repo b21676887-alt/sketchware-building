@@ -15,6 +15,7 @@
     <color name="color_control_normal">#ff57beee</color>
     <color name="color_primary">#ff008dcd</color>
     <color name="color_primary_dark">#ff0084c2</color>
+    <color name="colorPrimary">@color/md_theme_light_primary</color>
     <color name="color_secondary">#ff57beee</color>
     <color name="design_menu_bg">#ffffffff</color>
     <color name="design_menu_text_color">#ff000000</color>
