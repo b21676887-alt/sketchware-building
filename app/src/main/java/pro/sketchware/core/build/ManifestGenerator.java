@@ -78,6 +78,8 @@ public class ManifestGenerator {
         this.builtInLibraryManager = builtInLibraryManager;
         buildSettings = new BuildSettings(buildConfig.sc_id);
         fileResConfig = new FileResConfig(this.buildConfig.sc_id);
+        this.settings = new ProjectSettings(buildConfig.sc_id);
+        this.packageName = buildConfig.packageName;
         manifestXml.addAttribute("xmlns", "android", "http://schemas.android.com/apk/res/android");
     }
 
@@ -195,7 +197,23 @@ public class ManifestGenerator {
             targetSdkVersion = VAR_DEFAULT_TARGET_SDK_VERSION;
         }
         targetsSdkVersion31OrHigher = targetSdkVersion >= 31;
-        packageName = projectFilePaths.packageName;
+        packageName = !isEmpty(projectFilePaths.packageName) ? projectFilePaths.packageName : buildConfig.packageName;
+    }
+
+    private String resolvePackageName() {
+        if (!isEmpty(packageName)) {
+            return packageName;
+        }
+        return buildConfig.packageName != null ? buildConfig.packageName : "";
+    }
+
+    private String finalizeManifestString(String rawManifest) {
+        if (rawManifest == null) {
+            return "";
+        }
+        String resolvedPkg = resolvePackageName();
+        String withComponents = AndroidManifestInjector.injectCustomComponents(rawManifest, buildConfig.sc_id);
+        return withComponents.replace("${applicationId}", resolvedPkg);
     }
 
     /**
@@ -204,15 +222,28 @@ public class ManifestGenerator {
      * @return The AndroidManifest as {@link String}
      */
     public String generateManifest() {
+        if (settings == null) {
+            settings = new ProjectSettings(buildConfig.sc_id);
+        }
+        String effectivePackageName = resolvePackageName();
+
+        if (AndroidManifestInjector.isCustomManifestEnabled(buildConfig.sc_id)) {
+            String customContent = AndroidManifestInjector.getCustomManifestContent(buildConfig.sc_id);
+            if (!customContent.trim().isEmpty()) {
+                return finalizeManifestString(customContent);
+            }
+        }
+
         int targetSdkVersion;
         try {
             targetSdkVersion = Integer.parseInt(settings.getValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
         } catch (NumberFormatException ignored) {
             targetSdkVersion = VAR_DEFAULT_TARGET_SDK_VERSION;
         }
+        targetsSdkVersion31OrHigher = targetSdkVersion >= 31;
         boolean addRequestLegacyExternalStorage = targetSdkVersion >= 28;
 
-        manifestXml.addAttribute("", "package", buildConfig.packageName);
+        manifestXml.addAttribute("", "package", effectivePackageName);
 
         if (!buildConfig.hasPermissions()) {
             if (buildConfig.hasPermission(BuildConfig.PERMISSION_CALL_PHONE)) {
@@ -308,64 +339,68 @@ public class ManifestGenerator {
         AndroidManifestInjector.injectApplicationAttributes(applicationTag, buildConfig.sc_id);
 
         boolean hasDebugActivity = false;
-        for (ProjectFileBean projectFileBean : projectFiles) {
-            if (!projectFileBean.fileName.contains("_fragment")) {
-                XmlBuilder activityTag = new XmlBuilder("activity");
+        if (projectFiles != null) {
+            for (ProjectFileBean projectFileBean : projectFiles) {
+                if (!projectFileBean.fileName.contains("_fragment")) {
+                    XmlBuilder activityTag = new XmlBuilder("activity");
 
-                String javaName = projectFileBean.getJavaName();
-                activityTag.addAttribute("android", "name", "." + javaName.substring(0, javaName.indexOf(".java")));
+                    String javaName = projectFileBean.getJavaName();
+                    int dotJavaIdx = javaName.indexOf(".java");
+                    String baseName = dotJavaIdx >= 0 ? javaName.substring(0, dotJavaIdx) : javaName;
+                    activityTag.addAttribute("android", "name", "." + baseName);
 
-                if (!AndroidManifestInjector.injectActivityAttributes(activityTag, buildConfig.sc_id, projectFileBean.getJavaName())) {
-                    activityTag.addAttribute("android", "configChanges", "orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout");
-                    activityTag.addAttribute("android", "hardwareAccelerated", "true");
-                    activityTag.addAttribute("android", "supportsPictureInPicture", "true");
-                }
-                if (!AndroidManifestInjector.isActivityThemeUsed(buildConfig.sc_id, projectFileBean.getJavaName())) {
-                    if (buildConfig.isAppCompatEnabled) {
-                        if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FULLSCREEN)) {
-                            activityTag.addAttribute("android", "theme", "@style/AppTheme.FullScreen");
+                    if (!AndroidManifestInjector.injectActivityAttributes(activityTag, buildConfig.sc_id, projectFileBean.getJavaName())) {
+                        activityTag.addAttribute("android", "configChanges", "orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout");
+                        activityTag.addAttribute("android", "hardwareAccelerated", "true");
+                        activityTag.addAttribute("android", "supportsPictureInPicture", "true");
+                    }
+                    if (!AndroidManifestInjector.isActivityThemeUsed(buildConfig.sc_id, projectFileBean.getJavaName())) {
+                        if (buildConfig.isAppCompatEnabled) {
+                            if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FULLSCREEN)) {
+                                activityTag.addAttribute("android", "theme", "@style/AppTheme.FullScreen");
+                            }
+                        } else if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FULLSCREEN)) {
+                            if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR)) {
+                                activityTag.addAttribute("android", "theme", "@style/NoStatusBar");
+                            } else {
+                                activityTag.addAttribute("android", "theme", "@style/FullScreen");
+                            }
+                        } else if (!projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR)) {
+                            activityTag.addAttribute("android", "theme", "@style/NoActionBar");
                         }
-                    } else if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FULLSCREEN)) {
-                        if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR)) {
-                            activityTag.addAttribute("android", "theme", "@style/NoStatusBar");
-                        } else {
-                            activityTag.addAttribute("android", "theme", "@style/FullScreen");
+                    }
+                    if (!AndroidManifestInjector.isActivityOrientationUsed(buildConfig.sc_id, projectFileBean.getJavaName())) {
+                        int orientation = projectFileBean.orientation;
+                        if (orientation == ProjectFileBean.ORIENTATION_PORTRAIT) {
+                            activityTag.addAttribute("android", "screenOrientation", "portrait");
+                        } else if (orientation == ProjectFileBean.ORIENTATION_LANDSCAPE) {
+                            activityTag.addAttribute("android", "screenOrientation", "landscape");
                         }
-                    } else if (!projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_TOOLBAR)) {
-                        activityTag.addAttribute("android", "theme", "@style/NoActionBar");
                     }
-                }
-                if (!AndroidManifestInjector.isActivityOrientationUsed(buildConfig.sc_id, projectFileBean.getJavaName())) {
-                    int orientation = projectFileBean.orientation;
-                    if (orientation == ProjectFileBean.ORIENTATION_PORTRAIT) {
-                        activityTag.addAttribute("android", "screenOrientation", "portrait");
-                    } else if (orientation == ProjectFileBean.ORIENTATION_LANDSCAPE) {
-                        activityTag.addAttribute("android", "screenOrientation", "landscape");
+                    if (!AndroidManifestInjector.isActivityKeyboardUsed(buildConfig.sc_id, projectFileBean.getJavaName())) {
+                        String keyboardSetting = ActivityConfigConstants.getKeyboardSettingName(projectFileBean.keyboardSetting);
+                        if (!keyboardSetting.isEmpty()) {
+                            activityTag.addAttribute("android", "windowSoftInputMode", keyboardSetting);
+                        }
                     }
-                }
-                if (!AndroidManifestInjector.isActivityKeyboardUsed(buildConfig.sc_id, projectFileBean.getJavaName())) {
-                    String keyboardSetting = ActivityConfigConstants.getKeyboardSettingName(projectFileBean.keyboardSetting);
-                    if (!keyboardSetting.isEmpty()) {
-                        activityTag.addAttribute("android", "windowSoftInputMode", keyboardSetting);
+                    if (projectFileBean.fileName.equals(AndroidManifestInjector.getLauncherActivity(buildConfig.sc_id))) {
+                        XmlBuilder intentFilterTag = new XmlBuilder("intent-filter");
+                        XmlBuilder actionTag = new XmlBuilder("action");
+                        actionTag.addAttribute("android", "name", Intent.ACTION_MAIN);
+                        intentFilterTag.addChildNode(actionTag);
+                        XmlBuilder categoryTag = new XmlBuilder("category");
+                        categoryTag.addAttribute("android", "name", Intent.CATEGORY_LAUNCHER);
+                        intentFilterTag.addChildNode(categoryTag);
+                        if (targetsSdkVersion31OrHigher && !AndroidManifestInjector.isActivityExportedUsed(buildConfig.sc_id, javaName)) {
+                            activityTag.addAttribute("android", "exported", "true");
+                        }
+                        activityTag.addChildNode(intentFilterTag);
                     }
+                    applicationTag.addChildNode(activityTag);
                 }
-                if (projectFileBean.fileName.equals(AndroidManifestInjector.getLauncherActivity(buildConfig.sc_id))) {
-                    XmlBuilder intentFilterTag = new XmlBuilder("intent-filter");
-                    XmlBuilder actionTag = new XmlBuilder("action");
-                    actionTag.addAttribute("android", "name", Intent.ACTION_MAIN);
-                    intentFilterTag.addChildNode(actionTag);
-                    XmlBuilder categoryTag = new XmlBuilder("category");
-                    categoryTag.addAttribute("android", "name", Intent.CATEGORY_LAUNCHER);
-                    intentFilterTag.addChildNode(categoryTag);
-                    if (targetsSdkVersion31OrHigher && !AndroidManifestInjector.isActivityExportedUsed(buildConfig.sc_id, javaName)) {
-                        activityTag.addAttribute("android", "exported", "true");
-                    }
-                    activityTag.addChildNode(intentFilterTag);
+                if (projectFileBean.fileName.equals("debug")) {
+                    hasDebugActivity = true;
                 }
-                applicationTag.addChildNode(activityTag);
-            }
-            if (projectFileBean.fileName.equals("debug")) {
-                hasDebugActivity = true;
             }
         }
 
@@ -418,7 +453,7 @@ public class ManifestGenerator {
         manifestXml.addChildNode(applicationTag);
         // Needed, as crashing on my SM-A526B with Android 12 / One UI 4.1 / firmware build A526BFXXS1CVD1 otherwise
         //noinspection RegExpRedundantEscape
-        return manifestXml.toCode().replace("${applicationId}", packageName);
+        return finalizeManifestString(manifestXml.toCode());
     }
 
     private void writeJava(XmlBuilder applicationTag, String activityName, ArrayList<HashMap<String, Object>> activityAttrs) {

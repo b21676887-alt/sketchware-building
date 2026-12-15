@@ -1348,7 +1348,7 @@ public class ProjectFilePaths {
 
     private String finalizeGeneratedManifest(String sourceCode) {
         String manifest = AndroidManifestInjector.injectCustomComponents(sourceCode, sc_id);
-        manifest = manifest.replace("${applicationId}", packageName);
+        manifest = manifest.replace("${applicationId}", packageName != null ? packageName : "");
         if (isLocalLibraryManifestMergeEnabled() && !isAndroidStudioExport) {
             manifest = LocalLibraryManifestMerger.mergeLocalLibraryManifests(manifest, sc_id, packageName);
         }
@@ -1432,6 +1432,13 @@ public class ProjectFilePaths {
         }
 
         appendFileInfo(key, new File(dataPath, "project_config"));
+
+        appendFileInfo(key, AndroidManifestInjector.getPathAndroidManifestMode(sc_id));
+        appendFileInfo(key, AndroidManifestInjector.getPathCustomAndroidManifest(sc_id));
+        appendFileInfo(key, AndroidManifestInjector.getPathAndroidManifestAttributeInjection(sc_id));
+        appendFileInfo(key, AndroidManifestInjector.getPathAndroidManifestLauncherActivity(sc_id));
+        appendFileInfo(key, AndroidManifestInjector.getPathAndroidManifestActivitiesComponents(sc_id));
+        appendFileInfo(key, AndroidManifestInjector.getPathAndroidManifestAppComponents(sc_id));
 
         appendFileInfo(key, ExtraBlockFile.EXTRA_BLOCKS_DATA_FILE);
 

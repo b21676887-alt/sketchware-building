@@ -189,7 +189,7 @@ public class SketchwarePaths {
     public static String getBackupPath(String sc_id) {
         return getAbsolutePathOf(BACKUP_PATH + File.separator + sc_id);
     }
-    
+
     public static String getAihelpPath(String sc_id) {
         return getAbsolutePathOf(AIHELP_PATH + File.separator + sc_id);
     }
@@ -520,6 +520,14 @@ public class SketchwarePaths {
         return getAndroidManifestInjectionPath(sc_id) + File.separator + "app_components.txt";
     }
 
+    public static String getAndroidManifestModePath(String sc_id) {
+        return getAndroidManifestInjectionPath(sc_id) + File.separator + "manifest_mode.txt";
+    }
+
+    public static String getCustomAndroidManifestPath(String sc_id) {
+        return getAndroidManifestInjectionPath(sc_id) + File.separator + "custom_manifest.xml";
+    }
+
     public static String getAppCompatInjectionPath(String sc_id) {
         return getDataPath(sc_id) + File.separator + "injection" + File.separator + "appcompat";
     }
@@ -555,7 +563,7 @@ public class SketchwarePaths {
     public static String getExtractedIconPackStoreLocation() {
         return new File(SketchApplication.getAppContext().getFilesDir(), "iconpack").getAbsolutePath();
     }
-    
+
     public static String getExtractedLucideIconPackStoreLocation() {
         return new File(SketchApplication.getAppContext().getFilesDir(), "lucide_iconpack").getAbsolutePath();
     }
