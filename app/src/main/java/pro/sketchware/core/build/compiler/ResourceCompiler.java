@@ -4,7 +4,6 @@ import static pro.sketchware.core.build.BuildDefaults.VAR_DEFAULT_TARGET_SDK_VER
 
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.text.TextUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -25,7 +24,6 @@ import pro.sketchware.util.LogUtil;
 import pro.sketchware.SketchApplication;
 import pro.sketchware.util.BinaryExecutor;
 import pro.sketchware.util.FileUtil;
-import pro.sketchware.core.codegen.AndroidManifestInjector;
 import pro.sketchware.core.build.compiler.manifest.LibraryManifestMerger;
 
 /**
@@ -144,20 +142,6 @@ public class ResourceCompiler {
             LogUtil.d(TAG + ":c", "Linking resources took " + (System.currentTimeMillis() - savedTimeMillis) + " ms");
         }
 
-        private File resolveEffectiveManifestFile() throws MissingFileException {
-            String manifestPath = buildHelper.projectFilePaths.androidManifestPath;
-            String scId = buildHelper.projectFilePaths.sc_id;
-            if (!TextUtils.isEmpty(scId) && AndroidManifestInjector.isCustomManifestEnabled(scId)) {
-                String customContent = AndroidManifestInjector.getCustomManifestContent(scId);
-                if (!customContent.trim().isEmpty()) {
-                    String pkg = buildHelper.projectFilePaths.packageName != null ? buildHelper.projectFilePaths.packageName : "";
-                    FileUtil.writeFile(manifestPath, customContent.replace("${applicationId}", pkg));
-                }
-            }
-            linkingAssertFileExists(manifestPath);
-            return new File(manifestPath);
-        }
-
         /**
          * Links the project's resources using AAPT2.
          *
@@ -168,22 +152,20 @@ public class ResourceCompiler {
             if (progressListener != null)
                 progressListener.onProgressUpdate("Linking resources with AAPT2...", 10);
 
-            File baseManifestFile = resolveEffectiveManifestFile();
+            linkingAssertFileExists(buildHelper.projectFilePaths.androidManifestPath);
             File mergedManifest = new File(buildHelper.projectFilePaths.binDirectoryPath,
                     "merged_manifest" + File.separator + "AndroidManifest.xml");
             int requiredMinSdk;
             try {
                 requiredMinSdk = LibraryManifestMerger.merge(
-                        baseManifestFile,
+                        new File(buildHelper.projectFilePaths.androidManifestPath),
                         getLibraryManifests(),
                         buildHelper.projectFilePaths.packageName,
                         mergedManifest);
             } catch (IOException e) {
                 throw new SimpleException(e.getMessage());
             }
-            int configuredMinSdk = buildHelper.settings != null
-                    ? buildHelper.settings.getMinSdkVersion()
-                    : pro.sketchware.core.build.BuildDefaults.VAR_DEFAULT_MIN_SDK_VERSION;
+            int configuredMinSdk = buildHelper.settings.getMinSdkVersion();
             int minSdk = Math.max(configuredMinSdk, requiredMinSdk);
             if (minSdk > configuredMinSdk) {
                 LogUtil.w(TAG + ":l", "Raising minSdkVersion from " + configuredMinSdk + " to " + minSdk
@@ -204,10 +186,7 @@ public class ResourceCompiler {
             args.add("--min-sdk-version");
             args.add(String.valueOf(minSdk));
             args.add("--target-sdk-version");
-            String targetSdk = buildHelper.settings != null
-                    ? buildHelper.settings.getValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION))
-                    : String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION);
-            args.add(targetSdk);
+            args.add(buildHelper.settings.getValue(ProjectSettings.SETTING_TARGET_SDK_VERSION, String.valueOf(VAR_DEFAULT_TARGET_SDK_VERSION)));
 
             args.add("--version-code");
             String versionCode = buildHelper.projectFilePaths.versionCode;
@@ -217,9 +196,7 @@ public class ResourceCompiler {
             args.add((versionName == null || versionName.isEmpty()) ? "1.0" : versionName);
 
             args.add("-I");
-            String customAndroidSdk = buildHelper.buildSettings != null
-                    ? buildHelper.buildSettings.getValue(BuildSettings.SETTING_ANDROID_JAR_PATH, "")
-                    : "";
+            String customAndroidSdk = buildHelper.buildSettings.getValue(BuildSettings.SETTING_ANDROID_JAR_PATH, "");
             if (customAndroidSdk.isEmpty()) {
                 args.add(buildHelper.androidJarPath);
             } else {

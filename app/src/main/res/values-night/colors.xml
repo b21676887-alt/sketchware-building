@@ -3,7 +3,6 @@
 
     <color name="color_text_onSurface">#E2E2E5</color>
     <color name="color_text_onSurfaceVariant">#C1C7CE</color>
-    <color name="colorPrimary">@color/md_theme_dark_primary</color>
 
     <!--  input layout  -->
     <color name="inputLayoutBackgroundColor">#2e2e2e</color>

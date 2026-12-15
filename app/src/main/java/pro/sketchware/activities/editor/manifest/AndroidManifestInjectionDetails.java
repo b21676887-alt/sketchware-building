@@ -52,14 +52,9 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
 
         if (getIntent().hasExtra("sc_id") && getIntent().hasExtra("file_name") && getIntent().hasExtra("type")) {
             src_id = getIntent().getStringExtra("sc_id");
-            String rawFileName = getIntent().getStringExtra("file_name");
-            activityName = rawFileName != null ? rawFileName.replace(".java", "") : "";
+            activityName = getIntent().getStringExtra("file_name").replace(".java", "");
             type = getIntent().getStringExtra("type");
         } else {
-            finish();
-            return;
-        }
-        if (src_id == null || type == null) {
             finish();
             return;
         }
@@ -67,12 +62,6 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
         setupConst();
         setToolbar();
         setupViews();
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        refreshList();
     }
 
     private void setupConst() {
@@ -96,7 +85,7 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
     }
 
     private void setupViews() {
-        binding.addAttrFab.setContentDescription(getString("permission".equals(type)
+        binding.addAttrFab.setContentDescription(getString(type.equals("permission")
                 ? R.string.manifest_add_permission : R.string.manifest_add_attribute));
         binding.addAttrFab.setOnClickListener(v -> showAddDial());
         refreshList();
@@ -137,7 +126,7 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
 
         binding.toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
 
-        if (!"all".equals(type) && !"application".equals(type) && !"permission".equals(type)) {
+        if (!type.equals("all") && !type.equals("application") && !type.equals("permission")) {
             binding.toolbar.setOnMenuItemClickListener(item -> {
                 if (item.getItemId() == R.id.asd_components) {
                     Intent intent = new Intent(this, SrcCodeEditor.class);
@@ -181,13 +170,13 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
 
     private void showAddDial() {
         CustomDialogAttributeBinding input = CustomDialogAttributeBinding.inflate(getLayoutInflater());
-        if ("permission".equals(type)) {
+        if (type.equals("permission")) {
             input.inputRes.setText("android");
             input.inputAttr.setText("name");
             input.inputLayoutValue.setHint(R.string.manifest_hint_permission);
         }
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle("permission".equals(type) ? R.string.manifest_add_permission : R.string.manifest_add_attribute)
+                .setTitle(type.equals("permission") ? R.string.manifest_add_permission : R.string.manifest_add_attribute)
                 .setView(input.getRoot()).setPositiveButton(R.string.common_word_save, null)
                 .setNegativeButton(R.string.common_word_cancel, null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -202,7 +191,7 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
                 input.inputAttr.setError(getString(R.string.manifest_required));
                 return;
             }
-            if ("permission".equals(type) && value.isEmpty()) {
+            if (type.equals("permission") && value.isEmpty()) {
                 input.inputValue.setError(getString(R.string.manifest_required));
                 return;
             }
@@ -280,18 +269,11 @@ public class AndroidManifestInjectionDetails extends BaseAppCompatActivity {
                 Object valueObj = _data.get(position).get("value");
                 String value = valueObj != null ? valueObj.toString() : "";
 
-                int colonIdx = value.indexOf(":");
-                int eqIdx = value.indexOf("=");
-                int quoteIdx = value.indexOf("\"");
-                if (colonIdx > 0 && eqIdx >= colonIdx && quoteIdx >= 0) {
-                    SpannableString spannableString = new SpannableString(value);
-                    spannableString.setSpan(new ForegroundColorSpan(violet), 0, colonIdx, 33);
-                    spannableString.setSpan(new ForegroundColorSpan(onSurface), colonIdx, eqIdx + 1, 33);
-                    spannableString.setSpan(new ForegroundColorSpan(green), quoteIdx, value.length(), 33);
-                    attributeView.getTextView().setText(spannableString);
-                } else {
-                    attributeView.getTextView().setText(value);
-                }
+                SpannableString spannableString = new SpannableString(value);
+                spannableString.setSpan(new ForegroundColorSpan(violet), 0, value.indexOf(":"), 33);
+                spannableString.setSpan(new ForegroundColorSpan(onSurface), value.indexOf(":"), value.indexOf("=") + 1, 33);
+                spannableString.setSpan(new ForegroundColorSpan(green), value.indexOf("\""), value.length(), 33);
+                attributeView.getTextView().setText(spannableString);
             } catch (Exception e) {
                 Object fallbackValue = _data.get(position).get("value");
                 attributeView.getTextView().setText(fallbackValue != null ? fallbackValue.toString() : "");

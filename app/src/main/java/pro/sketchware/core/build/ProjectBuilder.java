@@ -90,7 +90,6 @@ import pro.sketchware.SketchApplication;
 import pro.sketchware.util.library.BuiltInLibraryManager;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.SketchwareUtil;
-import pro.sketchware.core.codegen.AndroidManifestInjector;
 import proguard.Configuration;
 import proguard.ConfigurationParser;
 import proguard.ParseException;
@@ -255,20 +254,6 @@ public class ProjectBuilder {
         return digest.digest();
     }
 
-    private void syncCustomManifestIfEnabled() {
-        if (projectFilePaths == null || TextUtils.isEmpty(projectFilePaths.sc_id)) {
-            return;
-        }
-        if (AndroidManifestInjector.isCustomManifestEnabled(projectFilePaths.sc_id)) {
-            String customContent = AndroidManifestInjector.getCustomManifestContent(projectFilePaths.sc_id);
-            if (!customContent.trim().isEmpty()) {
-                String pkg = projectFilePaths.packageName != null ? projectFilePaths.packageName : "";
-                String resolved = customContent.replace("${applicationId}", pkg);
-                FileUtil.writeFile(projectFilePaths.androidManifestPath, resolved);
-            }
-        }
-    }
-
     /**
      * Compile resources and log time needed.
      *
@@ -276,7 +261,6 @@ public class ProjectBuilder {
      */
     public void compileResources() throws IOException, SimpleException, MissingFileException {
         timestampResourceCompilationStarted = System.currentTimeMillis();
-        syncCustomManifestIfEnabled();
         ResourceCompiler compiler = new ResourceCompiler(
                 this,
                 aapt2Binary,
@@ -782,7 +766,7 @@ public class ProjectBuilder {
 
             ArrayList<String> args = new ArrayList<>();
             String javaVer = buildSettings.getValue(BuildSettings.SETTING_JAVA_VERSION, BuildSettings.SETTING_JAVA_VERSION_1_8);
-
+            
             // Bug fix: --release N is an Oracle JDK flag that requires ct.sym
             // (cross-compilation tables) at runtime. On Android, ct.sym is not
             // bundled with the APK, so Eclipse JDT (ECJ) silently produces ZERO
@@ -803,7 +787,7 @@ public class ProjectBuilder {
                 args.add("-source"); args.add(javaVer);
                 args.add("-target"); args.add(javaVer);
             }
-
+                            
             args.add("-nowarn");
             if (!buildSettings.getValue(BuildSettings.SETTING_NO_WARNINGS,
                     BuildSettings.SETTING_GENERIC_VALUE_TRUE).equals(BuildSettings.SETTING_GENERIC_VALUE_TRUE)) {
@@ -1015,8 +999,8 @@ public class ProjectBuilder {
         }
         return null;
     }
-
-    /**
+    
+        /**
      * Extracts and merges META-INF files (services, extensions, kotlin_module, etc.)
      * from all library JARs, excluding signatures and MANIFEST.MF, and adds them to the APK.
      */
@@ -1109,12 +1093,12 @@ public class ProjectBuilder {
             }
         }
     }
-
+    
     private boolean isManifestMergeEnabled() {
-        return settings != null
-                && ProjectSettings.SETTING_GENERIC_VALUE_TRUE.equals(settings.getValue(
-                ProjectSettings.SETTING_ENABLE_MANIFEST_MERGE,
-                ProjectSettings.SETTING_GENERIC_VALUE_FALSE));
+    return settings != null
+            && ProjectSettings.SETTING_GENERIC_VALUE_TRUE.equals(settings.getValue(
+            ProjectSettings.SETTING_ENABLE_MANIFEST_MERGE,
+            ProjectSettings.SETTING_GENERIC_VALUE_FALSE));
     }
 
 
@@ -1167,10 +1151,10 @@ public class ProjectBuilder {
                     dexNumber++;
                 }
             }
-
+            
             /* Extract and merge META-INF files (services, kotlin_module, etc.) */
             if (isManifestMergeEnabled()) {
-                extractAndMergeMetaInf(apkBuilder);
+               extractAndMergeMetaInf(apkBuilder);
             }
 
             apkBuilder.setDebugMode(false);
