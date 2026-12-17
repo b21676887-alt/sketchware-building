@@ -11,7 +11,9 @@
         android:layout_height="wrap_content"
         android:fitsSystemWindows="true">
 
-        <include layout="@layout/toolbar_improved" />
+        <include
+            android:id="@+id/toolbar"
+            layout="@layout/toolbar_improved" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.core.widget.NestedScrollView

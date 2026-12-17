@@ -65,7 +65,8 @@ import io.noties.markwon.Markwon;
 import pro.sketchware.R;
 import pro.sketchware.activities.base.BaseAppCompatActivity;
 import pro.sketchware.activities.preview.LayoutPreviewActivity;
-import pro.sketchware.chat.port.VoidPortAiAutocompleteLanguage;
+
+import pro.sketchware.activities.chat.port.VoidPortAiAutocompleteLanguage;
 import pro.sketchware.core.codegen.ComponentCodeGenerator;
 import pro.sketchware.core.project.SketchwarePaths;
 import pro.sketchware.databinding.CodeEditorHsBinding;
