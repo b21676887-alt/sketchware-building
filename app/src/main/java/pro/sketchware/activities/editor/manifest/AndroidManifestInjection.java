@@ -593,7 +593,7 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
     }
 
     private void setupCustomToolbar() {
-        Toolbar toolbar = binding.toolbar != null ? binding.toolbar : findViewById(R.id.toolbar);
+        Toolbar toolbar = findViewById(R.id.toolbar);
         if (toolbar == null) return;
         setSupportActionBar(toolbar);
         if (getSupportActionBar() != null) {
