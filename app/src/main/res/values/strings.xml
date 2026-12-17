@@ -4606,6 +4606,8 @@ Do you want to continue?</string>
     <string name="manifest_edit_custom_manifest">ManiFest Custem editor </string>
     <string name="manifest_custom_manifest_title">ManiFest Custem</string>
     <string name="manifest_custom_manifest_switch">Enable</string>
+    <string name="manifest_manager_title">Manager AndroidManifest</string>
+    <string name="manifest_manager_subtitle">Opened from %1$s</string>
     <string name="manifest_manager_source_title">Manifest source</string>
     <string name="manifest_manager_source_description">Generated: Sketchware builds AndroidManifest.xml from the project, the permissions it detects and the options below. Custom: your own XML replaces it completely.</string>
     <string name="manifest_manager_mode_generated">Generated</string>

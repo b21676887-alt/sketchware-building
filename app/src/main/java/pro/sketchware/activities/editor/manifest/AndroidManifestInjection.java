@@ -222,7 +222,7 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         binding.generatedIgnoredNote.setVisibility(customMode ? View.VISIBLE : View.GONE);
         binding.optionsCard.setAlpha(customMode ? 0.55f : 1f);
         binding.content.setAlpha(customMode ? 0.55f : 1f);
-        binding.addActivity.setVisibility(customMode ? View.GONE : View.VISIBLE);
+        //binding.addActivity.setVisibility(customMode ? View.GONE : View.VISIBLE);
 
         if (!customMode) {
             setStatus(R.drawable.ic_mtrl_info, R.color.colorPrimary,
@@ -593,11 +593,19 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
     }
 
     private void setupCustomToolbar() {
-        Toolbar toolbar = findViewById(R.id.toolbar);
+        Toolbar toolbar = binding.toolbar != null ? binding.toolbar : findViewById(R.id.toolbar);
+        if (toolbar == null) return;
         setSupportActionBar(toolbar);
-        getSupportActionBar().setDisplayShowTitleEnabled(true);
-        getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-        getSupportActionBar().setTitle(R.string.manifest_title);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayShowTitleEnabled(true);
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setTitle(R.string.manifest_manager_title);
+        }
+        if (currentActivityName != null && !currentActivityName.isEmpty()) {
+            toolbar.setSubtitle(getString(R.string.manifest_manager_subtitle, currentActivityName));
+        } else {
+            toolbar.setSubtitle(null);
+        }
         toolbar.setNavigationOnClickListener(view -> getOnBackPressedDispatcher().onBackPressed());
     }
 

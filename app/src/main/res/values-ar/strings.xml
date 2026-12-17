@@ -3807,6 +3807,8 @@
     <string name="manifest_edit_custom_manifest">تعديل المانيفست المخصص</string>
     <string name="manifest_custom_manifest_title">مانيفست مخصص</string>
     <string name="manifest_custom_manifest_switch">تفعيل</string>
+    <string name="manifest_manager_title">مدير AndroidManifest</string>
+    <string name="manifest_manager_subtitle">فتح من  %1$s</string>
     <string name="manifest_manager_source_title">مصدر المانيفست</string>
     <string name="manifest_manager_source_description">المولّد: يبني Sketchware ملف AndroidManifest.xml من المشروع والأذونات المكتشفة والخيارات أدناه. المخصص: يحل ملف XML الخاص بك محله بالكامل.</string>
     <string name="manifest_manager_mode_generated">مولّد</string>

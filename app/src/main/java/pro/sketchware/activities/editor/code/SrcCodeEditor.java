@@ -2,38 +2,28 @@ package pro.sketchware.activities.editor.code;
 
 import static pro.sketchware.util.GsonUtils.getGson;
 
-import com.google.gson.JsonSyntaxException;
-
-import androidx.activity.OnBackPressedCallback;
 import android.app.Activity;
-import android.content.DialogInterface;
-import android.content.Intent;
-import android.os.Bundle;
-import android.view.Menu;
-import android.view.MenuItem;
-import android.view.WindowManager;
-import android.widget.Toast;
-
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.os.Bundle;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
-import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.content.res.AppCompatResources;
 
-import pro.sketchware.activities.base.BaseAppCompatActivity;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import pro.sketchware.network.AiProviderService;
-import io.noties.markwon.Markwon;
+import com.google.gson.JsonSyntaxException;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -42,10 +32,14 @@ import org.xml.sax.InputSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -59,8 +53,7 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 
-import pro.sketchware.core.codegen.ComponentCodeGenerator;
-import pro.sketchware.core.project.SketchwarePaths;
+import io.github.rosemoe.sora.lang.Language;
 import io.github.rosemoe.sora.langs.java.JavaLanguage;
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme;
 import io.github.rosemoe.sora.widget.CodeEditor;
@@ -68,15 +61,21 @@ import io.github.rosemoe.sora.widget.component.EditorAutoCompletion;
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
 import io.github.rosemoe.sora.widget.schemes.SchemeDarcula;
 import io.github.rosemoe.sora.widget.schemes.SchemeVS2019;
-import pro.sketchware.util.Helper;
+import io.noties.markwon.Markwon;
+import pro.sketchware.R;
+import pro.sketchware.activities.base.BaseAppCompatActivity;
+import pro.sketchware.activities.preview.LayoutPreviewActivity;
+import pro.sketchware.chat.port.VoidPortAiAutocompleteLanguage;
+import pro.sketchware.core.codegen.ComponentCodeGenerator;
+import pro.sketchware.core.project.SketchwarePaths;
+import pro.sketchware.databinding.CodeEditorHsBinding;
 import pro.sketchware.lib.code_editor.CodeEditorColorSchemes;
 import pro.sketchware.lib.code_editor.CodeEditorLanguages;
 import pro.sketchware.lib.code_editor.CodeEditorPreferences;
-import pro.sketchware.R;
-import pro.sketchware.activities.preview.LayoutPreviewActivity;
-import pro.sketchware.databinding.CodeEditorHsBinding;
+import pro.sketchware.network.AiProviderService;
 import pro.sketchware.util.EditorUtils;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
@@ -114,7 +113,7 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_XML));
                 languageId = 2;
                 break;
-                
+
             case 3:
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_JSON));
                 languageId = 3;
@@ -124,7 +123,7 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_GROOVY));
                 languageId = 4;
                 break;
-    
+
             case 5:
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_KOTLIN));
                 languageId = 5;
@@ -134,7 +133,7 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_C));
                 languageId = 6;
                 break;
-        
+
             case 7:
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_CPP));
                 languageId = 7;
@@ -144,7 +143,7 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_SHELL));
                 languageId = 8;
                 break;
-    
+
             case 9:
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_CMAKE));
                 languageId = 9;
@@ -154,13 +153,12 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_MARKDOWN));
                 languageId = 10;
                 break;
-                
+
             case 11:
                 ed.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_PROPERTIES));
                 languageId = 11;
                 break;
         }
-
     }
 
     public static String prettifyXml(String xml, int indentAmount, Intent extras) {
@@ -274,17 +272,17 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
     public static void showSwitchLanguageDialog(Activity activity, CodeEditor codeEditor, DialogInterface.OnClickListener listener) {
         CharSequence[] languagesList = {
                 "Java",                 // 0
-                "Kotlin",              // 1
-                "XML",                 // 2
-                "JSON",                // 3
-                "Gradle (Groovy)",     // 4
-                "Gradle Kotlin DSL",   // 5
-                "C",                   // 6
-                "C++",                 // 7
-                "Shell Script",        // 8
-                "CMake",               // 9
-                "Markdown",            // 10
-                "Properties",          // 11
+                "Kotlin",               // 1
+                "XML",                  // 2
+                "JSON",                 // 3
+                "Gradle (Groovy)",      // 4
+                "Gradle Kotlin DSL",    // 5
+                "C",                    // 6
+                "C++",                  // 7
+                "Shell Script",         // 8
+                "CMake",                // 9
+                "Markdown",             // 10
+                "Properties",           // 11
         };
 
         new MaterialAlertDialogBuilder(activity)
@@ -292,6 +290,16 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 .setSingleChoiceItems(languagesList, languageId, listener)
                 .setNegativeButton(R.string.common_word_cancel, null)
                 .show();
+    }
+
+    private void applyXmlLanguageAndScheme() {
+        binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_XML));
+        if (ThemeUtils.isDarkThemeEnabled(getApplicationContext())) {
+            binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_DRACULA));
+        } else {
+            binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_GITHUB));
+        }
+        languageId = 2;
     }
 
     @Override
@@ -341,7 +349,7 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 }
                 for (int i = 0; i < activityComponents.size(); i++) {
                     Object name = activityComponents.get(i).get("name");
-                    if (name != null && activityName.equals(name)) {
+                    if (name != null && activityName != null && activityName.equals(name)) {
                         Object valueObj = activityComponents.get(i).get("value");
                         beforeContent = valueObj != null ? valueObj.toString() : "";
                     }
@@ -349,65 +357,75 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
             }
         }
 
-        if (!fromAndroidManifest)
+        if (!fromAndroidManifest) {
             beforeContent = FileUtil.readFile(getIntent().getStringExtra("content"));
+        }
         binding.editor.setText(beforeContent);
 
-        final String lower = title.toLowerCase();
-        
-        if (lower != null && lower.endsWith(".java")) {
+        final String lower = title != null ? title.toLowerCase(Locale.ROOT) : "";
+        String languageName = "java";
+
+        if (fromAndroidManifest) {
+            applyXmlLanguageAndScheme();
+            languageName = "xml";
+        } else if (lower.endsWith(".java")) {
             binding.editor.setEditorLanguage(new JavaLanguage());
             languageId = 0;
-        } else if (lower != null && lower.endsWith(".kt") || lower.endsWith(".kts")) {
+            languageName = "java";
+        } else if (lower.endsWith(".gradle.kts")) {
+            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_KOTLIN));
+            binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_DRACULA));
+            languageId = 5;
+            languageName = "kotlin";
+        } else if (lower.endsWith(".kt") || lower.endsWith(".kts")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_KOTLIN));
             binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_DRACULA));
             languageId = 1;
-        } else if (lower != null && lower.endsWith(".xml")) {
-            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_XML));
-            if (ThemeUtils.isDarkThemeEnabled(getApplicationContext())) {
-                binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_DRACULA));
-            } else {
-                binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_GITHUB));
-            }
-            languageId = 2;
-        } else if (lower != null && lower.endsWith(".json")) {
+            languageName = "kotlin";
+        } else if (lower.endsWith(".xml")) {
+            applyXmlLanguageAndScheme();
+            languageName = "xml";
+        } else if (lower.endsWith(".json")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_JSON));
             languageId = 3;
-        } else if (lower != null && lower.endsWith(".gradle")) {
+            languageName = "json";
+        } else if (lower.endsWith(".gradle")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_GROOVY));
             languageId = 4;
-        } else if (lower != null && lower.endsWith(".c")) {
+            languageName = "groovy";
+        } else if (lower.endsWith(".c")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_C));
             languageId = 6;
-        } else if (lower != null && lower.endsWith(".cpp") || lower.endsWith(".cc") || lower.endsWith(".cxx")) {
+            languageName = "c";
+        } else if (lower.endsWith(".cpp") || lower.endsWith(".cc") || lower.endsWith(".cxx")
+                || lower.endsWith(".h") || lower.endsWith(".hxx") || lower.endsWith(".hpp")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_CPP));
             languageId = 7;
-        } else if (lower != null && lower.endsWith(".h")) {
-            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_CPP));
-            languageId = 7;
-        } else if (lower != null && lower.endsWith(".hxx") || lower.endsWith(".hpp")) {
-            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_CPP));
-            languageId = 7;
-        } else if (lower != null && lower.endsWith(".sh")) {
+            languageName = "cpp";
+        } else if (lower.endsWith(".sh")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_SHELL));
             languageId = 8;
-        } else if (lower != null && lower.endsWith(".md")) {
-            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_MARKDOWN));
-            languageId = 10;
-        } else if (lower != null && lower.endsWith(".properties")) {
-            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_PROPERTIES));
-            languageId = 11;
-        } else if (lower != null && lower.endsWith(".gradle.kts")) {
-            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_KOTLIN));
-            languageId = 5;
-        } else if (lower != null && lower.endsWith(".cmake")) {
+            languageName = "shell";
+        } else if (lower.endsWith(".cmake")) {
             binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_CMAKE));
             languageId = 9;
+            languageName = "cmake";
+        } else if (lower.endsWith(".md")) {
+            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_MARKDOWN));
+            languageId = 10;
+            languageName = "markdown";
+        } else if (lower.endsWith(".properties")) {
+            binding.editor.setEditorLanguage(CodeEditorLanguages.loadTextMateLanguage(CodeEditorLanguages.SCOPE_NAME_PROPERTIES));
+            languageId = 11;
+            languageName = "properties";
         } else {
+            languageId = 0;
             if (ThemeUtils.isDarkThemeEnabled(getApplicationContext())) {
                 binding.editor.setColorScheme(CodeEditorColorSchemes.loadTextMateColorScheme(CodeEditorColorSchemes.THEME_DRACULA));
             }
         }
+
+        installVoidAiAutocomplete(languageName);
 
         editorPrefs = new CodeEditorPreferences(this, "src");
         editorPrefs.applyToEditor(binding.editor, true);
@@ -442,7 +460,7 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                     activitiesComponents = new ArrayList<>();
                 }
                 for (int i = 0; i < activitiesComponents.size(); i++) {
-                    if (activityName.equals(activitiesComponents.get(i).get("name"))) {
+                    if (activityName != null && activityName.equals(activitiesComponents.get(i).get("name"))) {
                         activitiesComponents.get(i).put("value", beforeContent);
                         FileUtil.writeFile(filePath, getGson().toJson(activitiesComponents));
                         SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
@@ -462,7 +480,9 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
                 newComponentsList.add(map);
                 FileUtil.writeFile(filePath, getGson().toJson(newComponentsList));
             }
-        } else FileUtil.writeFile(getIntent().getStringExtra("content"), beforeContent);
+        } else {
+            FileUtil.writeFile(getIntent().getStringExtra("content"), beforeContent);
+        }
 
         SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
     }
@@ -472,149 +492,146 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
             MENU_SELECT_LANGUAGE = 8, MENU_SELECT_THEME = 9, MENU_AUTO_COMPLETE = 10,
             MENU_AUTO_COMPLETE_SYMBOL_PAIR = 11, MENU_FONT_SIZE = 12, MENU_LINE_NUMBERS = 13,
             MENU_STICKY_SCROLL = 14, MENU_AI_HELPER = 15;
-            
 
     private void loadToolbar() {
-        {
-            String title = getIntent().getStringExtra("title");
-            binding.toolbar.setTitle(title);
-            Menu toolbarMenu = binding.toolbar.getMenu();
-            toolbarMenu.clear();
-            toolbarMenu.add(Menu.NONE, MENU_UNDO, Menu.NONE, Helper.getResString(R.string.code_editor_menu_undo)).setIcon(AppCompatResources.getDrawable(this, R.drawable.ic_mtrl_undo)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-            toolbarMenu.add(Menu.NONE, MENU_REDO, Menu.NONE, Helper.getResString(R.string.code_editor_menu_redo)).setIcon(AppCompatResources.getDrawable(this, R.drawable.ic_mtrl_redo)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-            toolbarMenu.add(Menu.NONE, MENU_SAVE, Menu.NONE, Helper.getResString(R.string.common_word_save)).setIcon(AppCompatResources.getDrawable(this, R.drawable.ic_mtrl_save)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-            if (isFileInLayoutFolder() && getIntent().hasExtra("sc_id")) {
-                toolbarMenu.add(Menu.NONE, MENU_LAYOUT_PREVIEW, Menu.NONE, Helper.getResString(R.string.code_editor_menu_layout_preview));
-            }
-            toolbarMenu.add(Menu.NONE, MENU_FIND_REPLACE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_find_replace));
-            toolbarMenu.add(Menu.NONE, MENU_WORD_WRAP, Menu.NONE, Helper.getResString(R.string.code_editor_menu_word_wrap)).setCheckable(true).setChecked(editorPrefs.getWordWrap());
-            toolbarMenu.add(Menu.NONE, MENU_PRETTY_PRINT, Menu.NONE, Helper.getResString(R.string.code_editor_menu_pretty_print));
-            toolbarMenu.add(Menu.NONE, MENU_FONT_SIZE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_font_size));
-            toolbarMenu.add(Menu.NONE, MENU_LINE_NUMBERS, Menu.NONE, Helper.getResString(R.string.code_editor_menu_line_numbers)).setCheckable(true).setChecked(editorPrefs.getLineNumbers());
-            toolbarMenu.add(Menu.NONE, MENU_STICKY_SCROLL, Menu.NONE, Helper.getResString(R.string.code_editor_menu_sticky_scroll)).setCheckable(true).setChecked(editorPrefs.getStickyScroll());
-            toolbarMenu.add(Menu.NONE, MENU_SELECT_LANGUAGE, Menu.NONE, Helper.getResString(R.string.code_editor_select_language));
-            toolbarMenu.add(Menu.NONE, MENU_SELECT_THEME, Menu.NONE, Helper.getResString(R.string.code_editor_select_theme));
-            toolbarMenu.add(Menu.NONE, MENU_AUTO_COMPLETE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_auto_complete)).setCheckable(true).setChecked(editorPrefs.getAutoComplete());
-            toolbarMenu.add(Menu.NONE, MENU_AUTO_COMPLETE_SYMBOL_PAIR, Menu.NONE, Helper.getResString(R.string.code_editor_menu_auto_complete_symbol_pair)).setCheckable(true).setChecked(editorPrefs.getSymbolPair());
-            toolbarMenu.add(Menu.NONE, MENU_AI_HELPER, Menu.NONE, Helper.getResString(R.string.ai_help_button));
-
-            binding.toolbar.setOnMenuItemClickListener(item -> {
-
-                switch (item.getItemId()) {
-                    case MENU_UNDO:
-                        binding.editor.undo();
-                        break;
-
-                    case MENU_REDO:
-                        binding.editor.redo();
-                        break;
-
-                    case MENU_SAVE:
-                        save();
-                        break;
-
-                    case MENU_PRETTY_PRINT:
-                        if (getIntent().hasExtra("java")) {
-                            StringBuilder b = new StringBuilder();
-
-                            for (String line : binding.editor.getText().toString().split("\n")) {
-                                String trims = (line + "X").trim();
-                                trims = trims.substring(0, trims.length() - 1);
-
-                                b.append(trims);
-                                b.append("\n");
-                            }
-
-                            boolean err = false;
-                            String ss = b.toString();
-
-                            try {
-                                ss = ComponentCodeGenerator.formatCode(ss, true);
-                            } catch (Exception e) {
-                                err = true;
-                                SketchwareUtil.toastError(Helper.getResString(R.string.error_incorrect_parentheses));
-                            }
-
-                            if (!err) binding.editor.setText(ss);
-
-                        } else if (getIntent().hasExtra("xml")) {
-                            String format = prettifyXml(binding.editor.getText().toString(), 4, getIntent());
-
-                            if (format != null) {
-                                binding.editor.setText(format);
-                            } else {
-                                SketchwareUtil.toastError(Helper.getResString(R.string.error_format_xml_failed), Toast.LENGTH_LONG);
-                            }
-                        } else {
-                            SketchwareUtil.toast(Helper.getResString(R.string.toast_only_java_xml_format));
-                        }
-                        break;
-
-                    case MENU_SELECT_LANGUAGE:
-                        showSwitchLanguageDialog(this, binding.editor, (dialog, which) -> {
-                            selectLanguage(binding.editor, which);
-                            dialog.dismiss();
-                        });
-                        break;
-
-                    case MENU_FIND_REPLACE:
-                        binding.editor.getSearcher().stopSearch();
-                        binding.editor.beginSearchMode();
-                        break;
-
-                    case MENU_SELECT_THEME:
-                        editorPrefs.showThemeDialog(SrcCodeEditor.this, binding.editor);
-                        break;
-
-                    case MENU_WORD_WRAP:
-                        item.setChecked(!item.isChecked());
-                        binding.editor.setWordwrap(item.isChecked());
-                        editorPrefs.setWordWrap(item.isChecked());
-                        break;
-
-                    case MENU_FONT_SIZE:
-                        editorPrefs.showFontSizeDialog(SrcCodeEditor.this, binding.editor, null);
-                        break;
-
-                    case MENU_LINE_NUMBERS:
-                        item.setChecked(!item.isChecked());
-                        binding.editor.setLineNumberEnabled(item.isChecked());
-                        editorPrefs.setLineNumbers(item.isChecked());
-                        break;
-
-                    case MENU_STICKY_SCROLL:
-                        item.setChecked(!item.isChecked());
-                        binding.editor.getProps().stickyScroll = item.isChecked();
-                        binding.editor.invalidate();
-                        editorPrefs.setStickyScroll(item.isChecked());
-                        break;
-
-                    case MENU_AUTO_COMPLETE_SYMBOL_PAIR:
-                        item.setChecked(!item.isChecked());
-                        binding.editor.getProps().symbolPairAutoCompletion = item.isChecked();
-                        editorPrefs.setSymbolPair(item.isChecked());
-                        break;
-
-                    case MENU_AUTO_COMPLETE:
-                        item.setChecked(!item.isChecked());
-                        binding.editor.getComponent(EditorAutoCompletion.class).setEnabled(item.isChecked());
-                        editorPrefs.setAutoComplete(item.isChecked());
-                        break;
-
-                    case MENU_LAYOUT_PREVIEW:
-                        toLayoutPreview();
-                        break;
-                        
-                    case MENU_AI_HELPER:
-                        checkExistingAiHelpsAndHandle();
-                        break;
-            
-                    default:
-                        return false;
-                }
-                return true;
-            });
+        String title = getIntent().getStringExtra("title");
+        binding.toolbar.setTitle(title);
+        Menu toolbarMenu = binding.toolbar.getMenu();
+        toolbarMenu.clear();
+        toolbarMenu.add(Menu.NONE, MENU_UNDO, Menu.NONE, Helper.getResString(R.string.code_editor_menu_undo)).setIcon(AppCompatResources.getDrawable(this, R.drawable.ic_mtrl_undo)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbarMenu.add(Menu.NONE, MENU_REDO, Menu.NONE, Helper.getResString(R.string.code_editor_menu_redo)).setIcon(AppCompatResources.getDrawable(this, R.drawable.ic_mtrl_redo)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbarMenu.add(Menu.NONE, MENU_SAVE, Menu.NONE, Helper.getResString(R.string.common_word_save)).setIcon(AppCompatResources.getDrawable(this, R.drawable.ic_mtrl_save)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        if (isFileInLayoutFolder() && getIntent().hasExtra("sc_id")) {
+            toolbarMenu.add(Menu.NONE, MENU_LAYOUT_PREVIEW, Menu.NONE, Helper.getResString(R.string.code_editor_menu_layout_preview));
         }
+        toolbarMenu.add(Menu.NONE, MENU_FIND_REPLACE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_find_replace));
+        toolbarMenu.add(Menu.NONE, MENU_WORD_WRAP, Menu.NONE, Helper.getResString(R.string.code_editor_menu_word_wrap)).setCheckable(true).setChecked(editorPrefs.getWordWrap());
+        toolbarMenu.add(Menu.NONE, MENU_PRETTY_PRINT, Menu.NONE, Helper.getResString(R.string.code_editor_menu_pretty_print));
+        toolbarMenu.add(Menu.NONE, MENU_FONT_SIZE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_font_size));
+        toolbarMenu.add(Menu.NONE, MENU_LINE_NUMBERS, Menu.NONE, Helper.getResString(R.string.code_editor_menu_line_numbers)).setCheckable(true).setChecked(editorPrefs.getLineNumbers());
+        toolbarMenu.add(Menu.NONE, MENU_STICKY_SCROLL, Menu.NONE, Helper.getResString(R.string.code_editor_menu_sticky_scroll)).setCheckable(true).setChecked(editorPrefs.getStickyScroll());
+        toolbarMenu.add(Menu.NONE, MENU_SELECT_LANGUAGE, Menu.NONE, Helper.getResString(R.string.code_editor_select_language));
+        toolbarMenu.add(Menu.NONE, MENU_SELECT_THEME, Menu.NONE, Helper.getResString(R.string.code_editor_select_theme));
+        toolbarMenu.add(Menu.NONE, MENU_AUTO_COMPLETE, Menu.NONE, Helper.getResString(R.string.code_editor_menu_auto_complete)).setCheckable(true).setChecked(editorPrefs.getAutoComplete());
+        toolbarMenu.add(Menu.NONE, MENU_AUTO_COMPLETE_SYMBOL_PAIR, Menu.NONE, Helper.getResString(R.string.code_editor_menu_auto_complete_symbol_pair)).setCheckable(true).setChecked(editorPrefs.getSymbolPair());
+        toolbarMenu.add(Menu.NONE, MENU_AI_HELPER, Menu.NONE, Helper.getResString(R.string.ai_help_button));
+
+        binding.toolbar.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case MENU_UNDO:
+                    binding.editor.undo();
+                    break;
+
+                case MENU_REDO:
+                    binding.editor.redo();
+                    break;
+
+                case MENU_SAVE:
+                    save();
+                    break;
+
+                case MENU_PRETTY_PRINT:
+                    if (getIntent().hasExtra("java")) {
+                        StringBuilder b = new StringBuilder();
+
+                        for (String line : binding.editor.getText().toString().split("\n")) {
+                            String trims = (line + "X").trim();
+                            trims = trims.substring(0, trims.length() - 1);
+
+                            b.append(trims);
+                            b.append("\n");
+                        }
+
+                        boolean err = false;
+                        String ss = b.toString();
+
+                        try {
+                            ss = ComponentCodeGenerator.formatCode(ss, true);
+                        } catch (Exception e) {
+                            err = true;
+                            SketchwareUtil.toastError(Helper.getResString(R.string.error_incorrect_parentheses));
+                        }
+
+                        if (!err) binding.editor.setText(ss);
+
+                    } else if (getIntent().hasExtra("xml")) {
+                        String format = prettifyXml(binding.editor.getText().toString(), 4, getIntent());
+
+                        if (format != null) {
+                            binding.editor.setText(format);
+                        } else {
+                            SketchwareUtil.toastError(Helper.getResString(R.string.error_format_xml_failed), Toast.LENGTH_LONG);
+                        }
+                    } else {
+                        SketchwareUtil.toast(Helper.getResString(R.string.toast_only_java_xml_format));
+                    }
+                    break;
+
+                case MENU_SELECT_LANGUAGE:
+                    showSwitchLanguageDialog(this, binding.editor, (dialog, which) -> {
+                        selectLanguage(binding.editor, which);
+                        installVoidAiAutocomplete(languageNameFromIndex(which));
+                        dialog.dismiss();
+                    });
+                    break;
+
+                case MENU_FIND_REPLACE:
+                    binding.editor.getSearcher().stopSearch();
+                    binding.editor.beginSearchMode();
+                    break;
+
+                case MENU_SELECT_THEME:
+                    editorPrefs.showThemeDialog(SrcCodeEditor.this, binding.editor);
+                    break;
+
+                case MENU_WORD_WRAP:
+                    item.setChecked(!item.isChecked());
+                    binding.editor.setWordwrap(item.isChecked());
+                    editorPrefs.setWordWrap(item.isChecked());
+                    break;
+
+                case MENU_FONT_SIZE:
+                    editorPrefs.showFontSizeDialog(SrcCodeEditor.this, binding.editor, null);
+                    break;
+
+                case MENU_LINE_NUMBERS:
+                    item.setChecked(!item.isChecked());
+                    binding.editor.setLineNumberEnabled(item.isChecked());
+                    editorPrefs.setLineNumbers(item.isChecked());
+                    break;
+
+                case MENU_STICKY_SCROLL:
+                    item.setChecked(!item.isChecked());
+                    binding.editor.getProps().stickyScroll = item.isChecked();
+                    binding.editor.invalidate();
+                    editorPrefs.setStickyScroll(item.isChecked());
+                    break;
+
+                case MENU_AUTO_COMPLETE_SYMBOL_PAIR:
+                    item.setChecked(!item.isChecked());
+                    binding.editor.getProps().symbolPairAutoCompletion = item.isChecked();
+                    editorPrefs.setSymbolPair(item.isChecked());
+                    break;
+
+                case MENU_AUTO_COMPLETE:
+                    item.setChecked(!item.isChecked());
+                    binding.editor.getComponent(EditorAutoCompletion.class).setEnabled(item.isChecked());
+                    editorPrefs.setAutoComplete(item.isChecked());
+                    break;
+
+                case MENU_LAYOUT_PREVIEW:
+                    toLayoutPreview();
+                    break;
+
+                case MENU_AI_HELPER:
+                    checkExistingAiHelpsAndHandle();
+                    break;
+
+                default:
+                    return false;
+            }
+            return true;
+        });
     }
 
     @Override
@@ -635,13 +652,43 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
         return false;
     }
 
+    private void installVoidAiAutocomplete(String languageName) {
+        Language language = binding.editor.getEditorLanguage();
+        if (language == null) {
+            return;
+        }
+        binding.editor.setEditorLanguage(VoidPortAiAutocompleteLanguage.wrap(
+                this,
+                scId,
+                getIntent().getStringExtra("content"),
+                languageName,
+                language
+        ));
+    }
+
+    private String languageNameFromIndex(int which) {
+        return switch (which) {
+            case 1, 5 -> "kotlin";
+            case 2 -> "xml";
+            case 3 -> "json";
+            case 4 -> "groovy";
+            case 6 -> "c";
+            case 7 -> "cpp";
+            case 8 -> "shell";
+            case 9 -> "cmake";
+            case 10 -> "markdown";
+            case 11 -> "properties";
+            default -> "java";
+        };
+    }
+
     private void toLayoutPreview() {
         Intent intent = new Intent(getApplicationContext(), LayoutPreviewActivity.class);
         intent.putExtras(getIntent());
         intent.putExtra("xml", binding.editor.getText().toString());
         startActivity(intent);
     }
-    
+
     private void checkExistingAiHelpsAndHandle() {
         if (scId == null || scId.isEmpty()) {
             explainCodeWithAI();
@@ -650,24 +697,21 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
 
         String aiHelpDirPath = SketchwarePaths.getAihelpPath(scId);
         File dir = new File(aiHelpDirPath);
-        
-        // التحقق مما إذا كان المجلد موجوداً ويحتوي على ملفات مساعدة سابقة بصيغة md
+
         if (dir.exists() && dir.isDirectory()) {
             File[] files = dir.listFiles((d, name) -> name.endsWith(".md"));
             if (files != null && files.length > 0) {
-                // إظهار مربع حوار الاختيار بين طلب المساعدة أو عرض المساعدات السابقة
                 new MaterialAlertDialogBuilder(this)
-                    .setTitle("AI Helper")
-                    .setMessage("هذا المشروع يمتلك ردود ومساعدات سابقة بالذكاء الاصطناعي. ماذا تريد أن تفعل؟")
-                    .setPositiveButton("طلب المساعدة", (dialog, which) -> explainCodeWithAI())
-                    .setNeutralButton("عرض المساعدات السابقة", (dialog, which) -> showPreviousHelpsList(files))
-                    .setNegativeButton(R.string.common_word_cancel, null)
-                    .show();
+                        .setTitle("AI Helper")
+                        .setMessage("هذا المشروع يمتلك ردود ومساعدات سابقة بالذكاء الاصطناعي. ماذا تريد أن تفعل؟")
+                        .setPositiveButton("طلب المساعدة", (dialog, which) -> explainCodeWithAI())
+                        .setNeutralButton("عرض المساعدات السابقة", (dialog, which) -> showPreviousHelpsList(files))
+                        .setNegativeButton(R.string.common_word_cancel, null)
+                        .show();
                 return;
             }
         }
-        
-        // إذا لم تكن هناك ردود سابقة، تنفيذ الدالة مباشرة
+
         explainCodeWithAI();
     }
 
@@ -679,15 +723,15 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
         }
 
         new MaterialAlertDialogBuilder(this)
-            .setTitle("المساعدات السابقة")
-            .setItems(fileNames, (dialog, which) -> {
-                String content = FileUtil.readFile(files[which].getAbsolutePath());
-                showScrollableDialog("AI Helper - " + files[which].getName(), content);
-            })
-            .setNegativeButton(R.string.common_word_cancel, null)
-            .show();
+                .setTitle("المساعدات السابقة")
+                .setItems(fileNames, (dialog, which) -> {
+                    String content = FileUtil.readFile(files[which].getAbsolutePath());
+                    showScrollableDialog("AI Helper - " + files[which].getName(), content);
+                })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
     }
-    
+
     private void explainCodeWithAI() {
         CharSequence cs = binding.editor.getText();
         String codeText = cs != null ? cs.toString().trim() : "";
@@ -710,17 +754,16 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
         AtomicBoolean isCancelled = new AtomicBoolean(false);
 
         var progressDialog = new MaterialAlertDialogBuilder(this)
-            .setView(loadingView)
-            .setCancelable(false)
-            .setNegativeButton(R.string.common_word_cancel, (dialog, which) -> {
-                isCancelled.set(true);
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            })
-            .create();
-        
+                .setView(loadingView)
+                .setCancelable(false)
+                .setNegativeButton(R.string.common_word_cancel, (dialog, which) -> {
+                    isCancelled.set(true);
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                })
+                .create();
+
         progressDialog.show();
 
-        // إبقاء الشاشة يقظة أثناء المعالجة
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         new Thread(() -> {
@@ -770,12 +813,11 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
 
                 if (isCancelled.get()) return;
 
-                // حفظ الرد تلقائياً بصيغة md باستخدام مسار getAihelpPath مع اسم الملف/العنوان، الوقت والتاريخ
                 if (scId != null && !scId.isEmpty()) {
                     String timeStamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
                     String cleanTitle = (title != null && !title.isEmpty()) ? title.replaceAll("[^a-zA-Z0-9.-]", "_") : "code";
                     String fileName = cleanTitle + "_" + timeStamp + ".md";
-                    
+
                     String dirPath = SketchwarePaths.getAihelpPath(scId);
                     FileUtil.writeFile(dirPath + File.separator + fileName, finalResponse);
                 }
@@ -825,15 +867,15 @@ public class SrcCodeEditor extends BaseAppCompatActivity {
         textView.setPadding(pad, pad, pad, pad);
 
         scrollView.addView(textView, new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         var dialog = new MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(scrollView)
-            .setPositiveButton(R.string.common_word_close, null)
-            .setNeutralButton(R.string.common_word_copy, null)
-            .create();
+                .setTitle(title)
+                .setView(scrollView)
+                .setPositiveButton(R.string.common_word_close, null)
+                .setNeutralButton(R.string.common_word_copy, null)
+                .create();
 
         dialog.setOnShowListener(d -> {
             var btnCopy = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL);
