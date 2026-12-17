@@ -308,7 +308,7 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         intent.putExtra("content", customPath);
         intent.putExtra("xml", "");
         intent.putExtra("disableHeader", "");
-        intent.putExtra("title", Helper.getResString(R.string.manifest_custom_manifest_title));
+        intent.putExtra("title", "AndroidManifest.xml");
         startActivity(intent);
     }
 
@@ -396,7 +396,7 @@ public class AndroidManifestInjection extends BaseAppCompatActivity {
         intent.putExtra("content", APP_COMPONENTS_PATH);
         intent.putExtra("xml", "");
         intent.putExtra("disableHeader", "");
-        intent.putExtra("title", Helper.getResString(R.string.manifest_option_app_components));
+        intent.putExtra("title", "app_components.xml");
         startActivity(intent);
     }
 
