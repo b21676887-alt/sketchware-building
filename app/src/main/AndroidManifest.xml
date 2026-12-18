@@ -26,7 +26,7 @@
         android:theme="@style/Theme.SketchwarePro"
         android:localeConfig="@xml/locales_config"
         android:usesCleartextTraffic="true"
-        tools:targetApi="p">
+        tools:targetApi="tiramisu">
         <activity
             android:name=".activities.iconcreator.IconCreatorActivity"
             android:exported="false"

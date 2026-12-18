@@ -30,8 +30,15 @@ import com.android.sdklib.build.ApkCreationException;
 import com.android.sdklib.build.DuplicateFileException;
 import com.android.sdklib.build.SealedApkException;
 import com.android.tools.r8.CompilationFailedException;
+import com.android.tools.r8.CompilationMode;
+import com.android.tools.r8.D8;
+import com.android.tools.r8.D8Command;
+import com.android.tools.r8.OutputMode;
 import com.github.megatronking.stringfog.plugin.StringFogClassInjector;
 import com.github.megatronking.stringfog.plugin.StringFogMappingPrinter;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.iyxan23.zipalignjava.InvalidZipException;
 import com.iyxan23.zipalignjava.ZipAlign;
 
@@ -47,19 +54,26 @@ import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import mod.agus.jcoderz.dex.Dex;
 import mod.agus.jcoderz.dex.TableOfContents;
@@ -181,7 +195,7 @@ public class ProjectBuilder {
             LogUtil.e(TAG, "Somehow failed to get package info about us!", e);
         }
 
-        aapt2Binary = new File(context.getCacheDir(), "aapt2");
+        aapt2Binary = new File(context.getApplicationInfo().nativeLibraryDir, "libaapt2.so");
         buildSettings = new BuildSettings(projectFilePaths.sc_id);
         this.context = context;
         this.projectFilePaths = projectFilePaths;
@@ -515,11 +529,6 @@ public class ProjectBuilder {
         LinkedList<Dex> dexObjects = new LinkedList<>();
         Iterator<File> toMergeIterator = dexes.iterator();
 
-        // Use simple integer counters from DEX headers instead of the previous approach
-        // which iterated all FieldId/MethodId/ProtoId objects and used LinkedList.contains().
-        // That approach was O(n²) and never actually deduplicated because FieldId/MethodId/ProtoId
-        // lack equals()/hashCode() (Object reference equality always returned false),
-        // and their internal indices are DEX-specific (not comparable across files).
         int mergedFieldCount;
         int mergedMethodCount;
         int mergedProtoCount;
@@ -606,14 +615,6 @@ public class ProjectBuilder {
 
     /**
      * Compiles the project's Java sources using Eclipse JDT (ECJ).
-     * <p>
-     * Uses incremental compilation when possible:
-     * <ul>
-     *   <li>Skips ECJ entirely if no Java files changed and R.java is unchanged.</li>
-     *   <li>Compiles only the changed Activity files when the classpath and R.java are stable.</li>
-     *   <li>Falls back to a full recompile when R.java changed, the classpath changed,
-     *       user-written Java files changed, or no previous {@code .class} cache exists.</li>
-     * </ul>
      */
     public void compileJavaCode() throws SimpleException, IOException {
         long savedTimeMillis = System.currentTimeMillis();
@@ -783,16 +784,6 @@ public class ProjectBuilder {
             ArrayList<String> args = new ArrayList<>();
             String javaVer = buildSettings.getValue(BuildSettings.SETTING_JAVA_VERSION, BuildSettings.SETTING_JAVA_VERSION_1_8);
 
-            // Bug fix: --release N is an Oracle JDK flag that requires ct.sym
-            // (cross-compilation tables) at runtime. On Android, ct.sym is not
-            // bundled with the APK, so Eclipse JDT (ECJ) silently produces ZERO
-            // .class files when --release is passed, while globalErrorsCount stays 0.
-            // The result: compiledClassesDir is empty, DexCompiler skips adding
-            // programFiles, and D8 produces classes.dex with no project classes.
-            //
-            // Fix: use -source N -target N for all Java versions. ECJ supports
-            // -source/-target without needing ct.sym, and the behaviour is
-            // equivalent for Sketchware Neo's use case (Android app compilation).
             if (javaVer.equals(BuildSettings.SETTING_JAVA_VERSION_17)) {
                 args.add("-source"); args.add("17");
                 args.add("-target"); args.add("17");
@@ -1190,15 +1181,59 @@ public class ProjectBuilder {
     }
 
     /**
+     * Converts a local library's {@code classes.jar} into DEX file(s) using D8 when {@code classes.dex} is absent.
+     */
+    private List<File> dexLocalLibraryJar(String name, File jar) throws SimpleException {
+        if (!jar.isFile()) {
+            throw new SimpleException("Local library " + name + " has neither classes.dex nor classes.jar. Download it again.");
+        }
+        File output = new File(projectFilePaths.binDirectoryPath, "local_library_dex" + File.separator + name);
+        File[] existing = output.listFiles((dir, file) -> file.endsWith(".dex"));
+        boolean upToDate = existing != null && existing.length > 0
+                && new File(output, "classes.dex").lastModified() >= jar.lastModified();
+        if (!upToDate) {
+            FileUtil.deleteFile(output.getAbsolutePath());
+            if (!output.mkdirs()) {
+                throw new SimpleException("Couldn't create " + output);
+            }
+            List<Path> classpath = new ArrayList<>();
+            for (String entry : getClasspath().split(":")) {
+                File file = new File(entry);
+                if (!entry.isEmpty() && !file.equals(jar) && !entry.equals(androidJarPath) && file.isFile()) {
+                    classpath.add(file.toPath());
+                }
+            }
+            try {
+                D8.run(D8Command.builder()
+                        .setMode(CompilationMode.RELEASE)
+                        .setIntermediate(true)
+                        .setMinApiLevel(settings.getMinSdkVersion())
+                        .addLibraryFiles(new File(androidJarPath).toPath())
+                        .addClasspathFiles(classpath)
+                        .addProgramFiles(jar.toPath())
+                        .setOutput(output.toPath(), OutputMode.DexIndexed)
+                        .build());
+            } catch (CompilationFailedException e) {
+                FileUtil.deleteFile(output.getAbsolutePath());
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                throw new SimpleException("Local library " + name + " has no classes.dex and its classes.jar couldn't be converted: "
+                        + cause.getMessage());
+            }
+        }
+        File[] dexes = output.listFiles((dir, file) -> file.endsWith(".dex"));
+        if (dexes == null || dexes.length == 0) {
+            throw new SimpleException("Converting local library " + name + " gave no DEX file.");
+        }
+        Arrays.sort(dexes);
+        LogUtil.d(TAG, "Local library " + name + " converted from its classes.jar: " + Arrays.toString(dexes));
+        return Arrays.asList(dexes);
+    }
+
+    /**
      * Either merges DEX files to as few as possible, or adds list of DEX files to add to the APK to
      * {@link #dexesToAddButNotMerge}.
-     * <p>
-     * Will merge DEX files if either the project's minSdkVersion is lower than 21, or if {@link BuildConfig#isDebugBuild}
-     * of {@link ProjectFilePaths#N} in {@link #ProjectFilePaths} is false.
-     *
-     * @throws Exception Thrown if merging failed
      */
-    public void getDexFilesReady() throws IOException {
+    public void getDexFilesReady() throws IOException, SimpleException {
         long savedTimeMillis = System.currentTimeMillis();
         ArrayList<File> dexes = new ArrayList<>();
 
@@ -1248,6 +1283,10 @@ public class ProjectBuilder {
                             }
                         }
                     }
+                } else if (localLibrary.get("jarPath") instanceof String localLibraryJarPath) {
+                    if (!proguard.libIsProguardFMEnabled((String) localLibraryName)) {
+                        dexes.addAll(dexLocalLibraryJar((String) localLibraryName, new File(localLibraryJarPath)));
+                    }
                 } else {
                     SketchwareUtil.toastError(String.format(Helper.getResString(R.string.error_invalid_dex_path), localLibIdx), Toast.LENGTH_LONG);
                 }
@@ -1263,7 +1302,6 @@ public class ProjectBuilder {
         LogUtil.d(TAG, "Will merge these " + dexes.size() + " DEX files to classes.dex: " + dexes);
 
         if (settings.getMinSdkVersion() < 21 || !projectFilePaths.buildConfig.isDebugBuild) {
-            // Cache: skip merge if all input DEX files are unchanged
             String dexFingerprint = computeDexMergeFingerprint(dexes);
             File fingerprintFile = new File(projectFilePaths.binDirectoryPath, "dex_merge_fingerprint");
             File mergedClassesDex = new File(projectFilePaths.binDirectoryPath, "classes.dex");
@@ -1283,7 +1321,6 @@ public class ProjectBuilder {
                 }
             }
             dexLibraries(new File(projectFilePaths.binDirectoryPath), dexes);
-            // Save fingerprint after successful merge
             try {
                 java.nio.file.Files.write(fingerprintFile.toPath(), dexFingerprint.getBytes());
             } catch (IOException e) {
@@ -1302,41 +1339,15 @@ public class ProjectBuilder {
      * @throws SketchwareException If anything goes wrong while extracting
      */
     public void maybeExtractAapt2() throws SketchwareException {
-        var abi = Build.SUPPORTED_ABIS[0];
-        String assetPath = "aapt/aapt2-" + abi;
-        try {
-            try (var ignored = context.getAssets().open(assetPath)) {
-            } catch (FileNotFoundException e) {
-                throw e;
-            } catch (IOException e) {
-                throw new IOException("Failed to read AAPT2 asset: " + assetPath, e);
-            }
-            boolean extracted = hasFileChanged(assetPath, aapt2Binary.getAbsolutePath());
-            if (!aapt2Binary.exists()) {
-                throw new IOException("AAPT2 binary was not extracted to " + aapt2Binary.getAbsolutePath());
-            }
-            if (extracted) {
-                Os.chmod(aapt2Binary.getAbsolutePath(), S_IRUSR | S_IWUSR | S_IXUSR);
-            }
-        } catch (FileNotFoundException e) {
-            LogUtil.e(TAG, "Failed to extract AAPT2 binaries", e);
-            throw new SketchwareException(
-                    "Looks like the device's architecture (" + abi + ") isn't supported.\n"
-                            + Log.getStackTraceString(e)
-            );
-        } catch (IOException | android.system.ErrnoException | RuntimeException e) {
-            LogUtil.e(TAG, "Failed to extract AAPT2 binaries", e);
-            throw new SketchwareException(
-                    "Couldn't extract AAPT2 binaries! Message: " + e.getMessage()
-            );
+        if (!aapt2Binary.isFile() || !aapt2Binary.canExecute()) {
+            LogUtil.e(TAG, "AAPT2 isn't available at " + aapt2Binary);
+            throw new SketchwareException("Looks like the device's architecture (" + Build.SUPPORTED_ABIS[0] + ") isn't supported: "
+                    + aapt2Binary + " is missing or not executable.");
         }
     }
 
     /**
-     * Populates the built-in library manager based on project configuration flags
-     * (AppCompat, Firebase, Maps, AdMob, Gson, Glide, OkHttp, Kotlin, etc.).
-     * This must be called before compilation so that the classpath includes
-     * all required library JARs.
+     * Populates the built-in library manager based on project configuration flags.
      */
     public void buildBuiltInLibraryInformation() {
         if (projectFilePaths.buildConfig.isAppCompatEnabled) {
@@ -1388,8 +1399,6 @@ public class ProjectBuilder {
 
     /**
      * Sign the debug APK file with testkey.
-     * <p>
-     * This method uses apksigner, but kellinwood's zipsigner as fallback.
      */
     public void signDebugApk() throws GeneralSecurityException, IOException, ClassNotFoundException, IllegalAccessException, InstantiationException {
         long savedTimeMillis = System.currentTimeMillis();
@@ -1442,6 +1451,96 @@ public class ProjectBuilder {
         args.add(projectFilePaths.proguardAutoGeneratedExclusions);
     }
 
+    private static final Pattern LIBRARY_VERSION_PATTERN = Pattern.compile("-(?:v)?\\d+\\..*$");
+
+    private static String libraryBaseName(String name) {
+        Matcher matcher = LIBRARY_VERSION_PATTERN.matcher(name);
+        return matcher.find() ? name.substring(0, matcher.start()) : name;
+    }
+
+    private static boolean matchesExcludedPackage(String className, Set<String> excludedPackages) {
+        for (String pkg : excludedPackages) {
+            if (className.startsWith(pkg + ".")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Full Mode libraries replacing an excluded built-in are the only copy of those classes, so
+     * they are kept intact. Other Full Mode libraries remain free to shrink.
+     */
+    private void appendFullModeKeepRules(StringBuilder rules) {
+        LinkedHashSet<String> excludedPackages = new LinkedHashSet<>();
+        LinkedHashSet<String> excludedNames = new LinkedHashSet<>();
+        String configPath = FileUtil.getExternalStorageDir() + "/.sketchware/data/"
+                + projectFilePaths.sc_id + "/excluded_library";
+        if (FileUtil.isExistFile(configPath)) {
+            try {
+                JsonObject config = JsonParser.parseString(FileUtil.readFile(configPath)).getAsJsonObject();
+                if (config.has("first") && config.get("first").getAsBoolean() && config.has("second")) {
+                    for (JsonElement element : config.getAsJsonArray("second")) {
+                        String name = element.getAsString();
+                        excludedNames.add(libraryBaseName(name));
+                        for (BuiltInLibrary library : builtInLibraryManager.getLibraries()) {
+                            if (name.equals(library.getName())) {
+                                String pkg = library.getPackageName();
+                                if (pkg != null && !pkg.isEmpty()) {
+                                    excludedPackages.add(pkg);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                LogUtil.e(TAG, "Could not read excluded built-in libraries", e);
+            }
+        }
+
+        if (excludedPackages.isEmpty() && excludedNames.isEmpty()) return;
+
+        LinkedHashSet<String> kept = new LinkedHashSet<>();
+        for (HashMap<String, Object> library : localLibraryManager.list) {
+            Object name = library.get("name");
+            if (name == null || !proguard.libIsProguardFMEnabled(name.toString())) continue;
+            boolean replacesBuiltIn = excludedNames.contains(libraryBaseName(name.toString()));
+            Object packageName = library.get("packageName");
+            if (packageName instanceof String pkg && !pkg.isEmpty()) {
+                if (replacesBuiltIn || excludedPackages.contains(pkg)) kept.add(pkg + ".**");
+                continue;
+            }
+            Object jarPath = library.get("jarPath");
+            if (!(jarPath instanceof String path)) continue;
+            ArrayList<String> jarClasses = new ArrayList<>();
+            boolean replacesExcluded = false;
+            try (ZipFile jar = new ZipFile(path)) {
+                Enumeration<? extends ZipEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    String entry = entries.nextElement().getName();
+                    if (entry.endsWith(".class")) {
+                        String className = entry.substring(0, entry.length() - 6).replace('/', '.');
+                        jarClasses.add(className);
+                        if (!replacesExcluded && matchesExcludedPackage(className, excludedPackages)) {
+                            replacesExcluded = true;
+                        }
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                LogUtil.e(TAG, "Could not scan " + path + " for Full Mode classes", e);
+            }
+            if (replacesBuiltIn || replacesExcluded) {
+                kept.addAll(jarClasses);
+            }
+        }
+
+        LogUtil.d(TAG, "Full Mode: keeping " + kept.size() + " excluded built-in class(es)");
+        for (String className : kept) {
+            rules.append("-keep class ").append(className).append(" { *; }\n");
+        }
+    }
+
     private String getRJavaRules() {
         StringBuilder sb = new StringBuilder("# R.java rules");
         for (BuiltInLibrary jp : builtInLibraryManager.getLibraries()) {
@@ -1463,16 +1562,12 @@ public class ProjectBuilder {
         }
         sb.append("\n");
         sb.append("-keep class ").append(projectFilePaths.packageName).append(".R { *; }").append('\n');
+        appendFullModeKeepRules(sb);
         return sb.toString();
     }
 
     /**
      * Runs R8 compiler for code shrinking and optimization.
-     * Packages compiled classes into a JAR, applies ProGuard rules from
-     * built-in libraries, local libraries, and user configuration,
-     * then invokes R8 with the project's min SDK version.
-     *
-     * @throws IOException if R8 compilation fails
      */
     public void runR8() throws IOException {
         long savedTimeMillis = System.currentTimeMillis();
@@ -1509,11 +1604,6 @@ public class ProjectBuilder {
 
     /**
      * Runs ProGuard for code shrinking and obfuscation.
-     * Applies global rules, AAPT2-generated rules, user custom rules,
-     * built-in library rules, and local library rules.
-     * Optionally generates seeds, usage, and mapping debug files.
-     *
-     * @throws IOException if ProGuard execution fails
      */
     public void runProguard() throws IOException {
         long savedTimeMillis = System.currentTimeMillis();
@@ -1590,8 +1680,6 @@ public class ProjectBuilder {
 
     /**
      * Runs StringFog string encryption on compiled class files.
-     * Injects the StringFog runtime classes and encrypts string constants
-     * using XOR-based obfuscation. Generates a mapping file for debugging.
      */
     public void runStringfog() {
         try {
@@ -1613,10 +1701,6 @@ public class ProjectBuilder {
 
     /**
      * Runs zipalign on an APK to ensure 4-byte alignment of uncompressed data.
-     *
-     * @param inPath  path to the input (unaligned) APK
-     * @param outPath path to write the aligned APK
-     * @throws SketchwareException if zipalign fails
      */
     public void runZipalign(String inPath, String outPath) throws SketchwareException {
         LogUtil.d(TAG, "About to zipalign " + inPath + " to " + outPath);
@@ -1636,8 +1720,6 @@ public class ProjectBuilder {
 
     /**
      * Sets whether to build an Android App Bundle (AAB) instead of an APK.
-     *
-     * @param buildAppBundle {@code true} to produce AAB output
      */
     public void setBuildAppBundle(boolean buildAppBundle) {
         this.buildAppBundle = buildAppBundle;

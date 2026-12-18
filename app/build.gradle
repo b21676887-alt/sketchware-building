@@ -26,7 +26,7 @@ android {
         applicationId = "pro.sketchware"
         namespace = "pro.sketchware"
         //noinspection ExpiredTargetSdkVersion since we don't target getting Sketchware Pro on Google Play.
-        targetSdk = 28
+        targetSdk = 36
         minSdk = 26
         versionCode = 160
         versionName = "v7.0.0-beta9"
@@ -44,11 +44,15 @@ android {
     }
 
     packaging {
-        resources {
-            excludes += "license/*"
-            excludes += "META-INF/DEPENDENCIES"
-            pickFirsts += "api_database/*"
-        }
+        resources.excludes += "license/*"
+        resources.excludes += "META-INF/DEPENDENCIES"
+        resources.pickFirsts += "api_database/*"
+        // Full and isolated lite protobuf 3.25.6 ship the same schema resources.
+        resources.pickFirsts += "google/protobuf/*.proto"
+        // jniLibs/<abi>/libaapt2.so is the AAPT2 executable. Android only lets apps execute
+        // files the installer extracted to nativeLibraryDir, so keep it extracted and unstripped.
+        jniLibs.useLegacyPackaging = true
+        jniLibs.keepDebugSymbols += "**/libaapt2.so"
     }
 
     compileOptions {
