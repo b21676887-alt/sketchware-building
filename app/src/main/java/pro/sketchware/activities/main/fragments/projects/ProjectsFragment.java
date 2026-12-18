@@ -82,6 +82,7 @@ public class ProjectsFragment extends PermissionFragment {
 
     @Override
     public void onPermissionGranted(int requestCode) {
+        refreshProjectsList();
     }
 
     public void toDesignActivity(String sc_id) {
@@ -219,14 +220,21 @@ public class ProjectsFragment extends PermissionFragment {
 
         // Don't load project list without having permissions
         if (!hasStoragePermission()) {
-            if (binding.swipeRefresh.isRefreshing()) binding.swipeRefresh.setRefreshing(false);
-            ((MainActivity) requireActivity()).showStorageAccessDeniedSnackbar(); // ask for permissions
+            if (binding != null) {
+                if (binding.swipeRefresh.isRefreshing()) binding.swipeRefresh.setRefreshing(false);
+                if (binding.loadingContainer.getVisibility() == View.VISIBLE) {
+                    binding.loadingContainer.setVisibility(View.GONE);
+                }
+            }
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).showStorageAccessDeniedSnackbar(); // ask for permissions
+            }
             return;
         }
 
         executorService.execute(() -> {
             List<HashMap<String, Object>> loadedProjects = ProjectListManager.listProjects();
-            loadedProjects.sort(new ProjectComparator(preference.getIntDefault("sortBy"),preference.getString("pinnedProject", "-1")));
+            loadedProjects.sort(new ProjectComparator(preference.getIntDefault("sortBy"), preference.getString("pinnedProject", "-1")));
 
             DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new ProjectDiffCallback(projectsList, loadedProjects));
 
@@ -236,10 +244,8 @@ public class ProjectsFragment extends PermissionFragment {
                 if (!isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
                 if (binding == null) return;
                 if (binding.swipeRefresh.isRefreshing()) binding.swipeRefresh.setRefreshing(false);
-                if (binding.loadingContainer.getVisibility() == View.VISIBLE) {
-                    binding.loadingContainer.setVisibility(View.GONE);
-                    binding.myprojects.setVisibility(View.VISIBLE);
-                }
+                binding.loadingContainer.setVisibility(View.GONE);
+                binding.myprojects.setVisibility(View.VISIBLE);
                 projectsList.clear();
                 projectsList.addAll(loadedProjects);
                 diffResult.dispatchUpdatesTo(projectsAdapter);

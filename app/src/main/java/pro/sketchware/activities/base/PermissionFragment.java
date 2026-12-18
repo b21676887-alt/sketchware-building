@@ -1,6 +1,8 @@
 package pro.sketchware.activities.base;
 
 import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Environment;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -29,6 +31,9 @@ public abstract class PermissionFragment extends BaseFragment {
     public abstract void openAppSettings(int requestCode);
 
     public boolean hasStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return Environment.isExternalStorageManager();
+        }
         return ContextCompat.checkSelfPermission(requireContext(), "android.permission.WRITE_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED
                 && ContextCompat.checkSelfPermission(requireContext(), "android.permission.READ_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
     }
@@ -99,6 +104,5 @@ public abstract class PermissionFragment extends BaseFragment {
                 onPermissionGranted(requestCode);
             }
         }
-
     }
 }
