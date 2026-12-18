@@ -76,6 +76,8 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     private SharedPrefsHelper sharedPrefs;
     private Snackbar storageAccessDenied;
     private MainBinding binding;
+    private boolean awaitingAllFilesAccess = false;
+    private boolean lastStorageGranted = false;
     private final OnBackPressedCallback closeDrawer = new OnBackPressedCallback(true) {
         @Override
         public void handleOnBackPressed() {
@@ -104,6 +106,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     public void onStoragePermissionGranted(int requestCode) {
         if (requestCode == 9501) {
             allFilesAccessCheck();
+            lastStorageGranted = isStoragePermissionGranted();
 
             if (activeFragment instanceof ProjectsFragment) {
                 projectsFragment.refreshProjectsList();
@@ -127,7 +130,13 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     }
 
     public void refreshProjects() {
-        if (activeFragment instanceof ProjectsFragment) {
+        if (projectsFragment == null) {
+            Fragment found = getSupportFragmentManager().findFragmentByTag(PROJECTS_FRAGMENT_TAG);
+            if (found instanceof ProjectsFragment) {
+                projectsFragment = (ProjectsFragment) found;
+            }
+        }
+        if (projectsFragment != null && projectsFragment.isAdded()) {
             projectsFragment.refreshProjectsList();
         }
     }
@@ -250,6 +259,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
         });
 
         boolean hasStorageAccess = isStoragePermissionGranted();
+        lastStorageGranted = hasStorageAccess;
         if (!hasStorageAccess) {
             showNoticeNeedStorageAccess();
         }
@@ -295,7 +305,6 @@ public class MainActivity extends BasePermissionAppCompatActivity {
                 }).copyFile(data);
             }
         }
-        
 
         binding.bottomNav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
@@ -336,7 +345,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
         }
 
         navigateToProjectsFragment();
-        
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -491,13 +500,28 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
+        boolean storageGrantedNow = isStoragePermissionGranted();
+        if (storageGrantedNow) {
+            if (storageAccessDenied != null && storageAccessDenied.isShown()) {
+                storageAccessDenied.dismiss();
+            }
+            if (awaitingAllFilesAccess || !lastStorageGranted) {
+                awaitingAllFilesAccess = false;
+                if (activeFragment instanceof ProjectsFragment) {
+                    projectsFragment.refreshProjectsList();
+                } else {
+                    refreshProjects();
+                }
+            }
+        } else if (awaitingAllFilesAccess) {
+            awaitingAllFilesAccess = false;
+        }
+        lastStorageGranted = storageGrantedNow;
+
         /* Check if the device is running low on storage space */
         long freeMegabytes = DeviceUtil.getFreeStorageMB();
         if (freeMegabytes < 100 && freeMegabytes > 0) {
             showNoticeNotEnoughFreeStorageSpace();
-        }
-        if (isStoragePermissionGranted() && storageAccessDenied != null && storageAccessDenied.isShown()) {
-            storageAccessDenied.dismiss();
         }
         if (isFirebaseInitialized(this)) {
             if (mAnalytics == null) {
@@ -511,7 +535,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
     }
 
     private void allFilesAccessCheck() {
-        if (Build.VERSION.SDK_INT > 29) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             File optOutFile = new File(getFilesDir(), ".skip_all_files_access_notice");
             boolean granted = Environment.isExternalStorageManager();
 
@@ -521,6 +545,7 @@ public class MainActivity extends BasePermissionAppCompatActivity {
                 dialog.setTitle(R.string.main_storage_access_title);
                 dialog.setMessage(Helper.getResString(R.string.main_storage_access_message));
                 dialog.setPositiveButton(Helper.getResString(R.string.common_word_settings), (v, which) -> {
+                    awaitingAllFilesAccess = true;
                     FileUtil.requestAllFilesAccessPermission(this);
                     v.dismiss();
                 });
@@ -546,7 +571,12 @@ public class MainActivity extends BasePermissionAppCompatActivity {
         dialog.setMessage(Helper.getResString(R.string.common_message_permission_need_load_project));
         dialog.setPositiveButton(Helper.getResString(R.string.common_word_ok), (v, which) -> {
             v.dismiss();
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE}, 9501);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                awaitingAllFilesAccess = true;
+                FileUtil.requestAllFilesAccessPermission(this);
+            } else {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE}, 9501);
+            }
         });
         dialog.show();
     }
@@ -565,7 +595,12 @@ public class MainActivity extends BasePermissionAppCompatActivity {
             storageAccessDenied = Snackbar.make(binding.layoutCoordinator, Helper.getResString(R.string.common_message_permission_denied), Snackbar.LENGTH_INDEFINITE);
             storageAccessDenied.setAction(Helper.getResString(R.string.common_word_settings), v -> {
                 storageAccessDenied.dismiss();
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE}, 9501);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    awaitingAllFilesAccess = true;
+                    FileUtil.requestAllFilesAccessPermission(this);
+                } else {
+                    ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE}, 9501);
+                }
             });
             storageAccessDenied.setActionTextColor(Color.YELLOW);
             storageAccessDenied.show();
