@@ -46,6 +46,7 @@ import com.google.android.material.navigationrail.NavigationRailView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -115,7 +116,7 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             default -> R.drawable.ic_mtrl_code;
         };
     }
-    
+
     public static String getCategoryName(Context context, int i) {
         return switch (i) {
             case 0 -> context.getString(R.string.common_word_activity);
@@ -190,25 +191,33 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             componentEvents.clear();
             activityEvents.clear();
             drawerViewEvents.clear();
+            Set<String> seenEvents = new HashSet<>();
+
             for (Pair<String, String> moreBlock : projectData().getMoreBlocks(currentActivity.getJavaName())) {
                 EventBean eventBean = new EventBean(EventBean.EVENT_TYPE_ETC, -1, moreBlock.first, "moreBlock");
                 eventBean.initValue();
-                moreBlocks.add(eventBean);
+                String eventKey = buildEventKey(eventBean);
+                if (seenEvents.add(eventKey)) {
+                    moreBlocks.add(eventBean);
+                }
             }
             EventBean initLogicEvent = new EventBean(EventBean.EVENT_TYPE_ACTIVITY, -1, "onCreate", "initializeLogic");
             initLogicEvent.initValue();
             activityEvents.add(initLogicEvent);
+            seenEvents.add(buildEventKey(initLogicEvent));
+
             for (EventBean eventBean : projectData().getEvents(currentActivity.getJavaName())) {
                 eventBean.initValue();
+                if (!seenEvents.add(buildEventKey(eventBean))) {
+                    continue;
+                }
                 int eventType = eventBean.eventType;
                 if (eventType == EventBean.EVENT_TYPE_VIEW) {
                     viewEvents.add(eventBean);
                 } else if (eventType == EventBean.EVENT_TYPE_COMPONENT) {
                     componentEvents.add(eventBean);
                 } else if (eventType == EventBean.EVENT_TYPE_ACTIVITY) {
-                    if (!"initializeLogic".equals(eventBean.eventName)) {
-                        activityEvents.add(eventBean);
-                    }
+                    activityEvents.add(eventBean);
                 } else if (eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
                     drawerViewEvents.add(eventBean);
                 }
@@ -228,6 +237,10 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                 restoreSearchState();
             }
         }
+    }
+
+    private String buildEventKey(EventBean eventBean) {
+        return eventBean.eventType + ":" + eventBean.targetId + ":" + eventBean.eventName;
     }
 
     private void restoreSearchState() {
@@ -349,7 +362,7 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
 
     public void toggleSearchBar() {
         if (searchContainer == null) return;
-        
+
         if (searchContainer.getVisibility() == View.VISIBLE) {
             searchContainer.setVisibility(View.GONE);
             searchInput.setText("");
@@ -590,7 +603,7 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             String previousQuery = searchQuery;
             searchQuery = "";
             filteredEvents.clear();
-            
+
             if (!previousQuery.isEmpty()) {
                 searchQuery = previousQuery;
                 applyFilterAndSort();
@@ -646,7 +659,7 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
             if (listToSort.isEmpty()) return;
 
             if (sortMode == 1) {
-                Collections.sort(listToSort, (a, b) -> 
+                Collections.sort(listToSort, (a, b) ->
                     a.eventName.compareToIgnoreCase(b.eventName));
             }
         }
