@@ -1,11 +1,17 @@
 package pro.sketchware.util;
 
+import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 public class XmlUtil {
     private static final String TAG = "XmlUtil";
+    private static final Set<String> UNSUPPORTED_FEATURES =
+            Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private static volatile boolean xIncludeUnsupported = false;
 
     public static String escapeXml(String text) {
         if (text == null) return "";
@@ -38,19 +44,27 @@ public class XmlUtil {
         setFeatureIfSupported(factory, "http://xml.org/sax/features/external-parameter-entities", false);
         setFeatureIfSupported(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
         factory.setExpandEntityReferences(false);
-        try {
-            factory.setXIncludeAware(false);
-        } catch (UnsupportedOperationException e) {
-            LogUtil.w(TAG, "XML parser does not support disabling XInclude", e);
+        if (!xIncludeUnsupported) {
+            try {
+                factory.setXIncludeAware(false);
+            } catch (UnsupportedOperationException | AbstractMethodError e) {
+                xIncludeUnsupported = true;
+                LogUtil.d(TAG, "XML parser does not support disabling XInclude");
+            }
         }
         return factory;
     }
 
     private static void setFeatureIfSupported(DocumentBuilderFactory factory, String feature, boolean value) {
+        if (UNSUPPORTED_FEATURES.contains(feature)) {
+            return;
+        }
         try {
             factory.setFeature(feature, value);
-        } catch (ParserConfigurationException e) {
-            LogUtil.w(TAG, "XML parser does not support feature: " + feature, e);
+        } catch (ParserConfigurationException | AbstractMethodError e) {
+            if (UNSUPPORTED_FEATURES.add(feature)) {
+                LogUtil.d(TAG, "XML parser does not support feature: " + feature);
+            }
         }
     }
 
@@ -66,5 +80,4 @@ public class XmlUtil {
     public static void saveXml(String path, String xml) {
         FileUtil.writeFile(path, xml);
     }
-
 }

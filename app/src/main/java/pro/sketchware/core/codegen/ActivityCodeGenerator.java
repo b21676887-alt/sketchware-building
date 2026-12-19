@@ -794,6 +794,28 @@ public class ActivityCodeGenerator {
      */
     private static String getSystemBarInsetsCode() {
         return "if (android.os.Build.VERSION.SDK_INT >= 35) {" + EOL +
+                "final android.content.res.TypedArray _barColors = obtainStyledAttributes(new int[] {android.R.attr.statusBarColor, android.R.attr.navigationBarColor});" + EOL +
+                "int _statusBarColor = _barColors.getColor(0, android.graphics.Color.TRANSPARENT);" + EOL +
+                "int _navigationBarColor = _barColors.getColor(1, android.graphics.Color.TRANSPARENT);" + EOL +
+                "_barColors.recycle();" + EOL +
+                "final android.view.View _statusBarBackground = new android.view.View(this);" + EOL +
+                "_statusBarBackground.setBackgroundColor(_statusBarColor);" + EOL +
+                "final android.view.View _navigationBarBackground = new android.view.View(this);" + EOL +
+                "_navigationBarBackground.setBackgroundColor(_navigationBarColor);" + EOL +
+                // Dark icons on light bars and light icons on dark ones
+
+                "android.view.WindowInsetsController _barsController = getWindow().getInsetsController();" + EOL +
+                "if (_barsController != null) {" + EOL +
+                "if (android.graphics.Color.alpha(_statusBarColor) != 0) {" + EOL +
+                "_barsController.setSystemBarsAppearance(android.graphics.Color.luminance(_statusBarColor) > 0.5f ? android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);" + EOL +
+                "}" + EOL +
+                "if (android.graphics.Color.alpha(_navigationBarColor) != 0) {" + EOL +
+                "_barsController.setSystemBarsAppearance(android.graphics.Color.luminance(_navigationBarColor) > 0.5f ? android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0, android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);" + EOL +
+                "}" + EOL +
+                "}" + EOL +
+                "android.view.ViewGroup _decorView = (android.view.ViewGroup) getWindow().getDecorView();" + EOL +
+                "_decorView.addView(_statusBarBackground, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.TOP));" + EOL +
+                "_decorView.addView(_navigationBarBackground, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.BOTTOM));" + EOL +
                 "findViewById(android.R.id.content).setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {" + EOL +
                 "@Override" + EOL +
                 "public android.view.WindowInsets onApplyWindowInsets(android.view.View _view, android.view.WindowInsets _insets) {" + EOL +
@@ -803,6 +825,10 @@ public class ActivityCodeGenerator {
                 "}" + EOL +
                 "android.graphics.Insets _bars = _insets.getInsets(_types);" + EOL +
                 "_view.setPadding(_bars.left, _bars.top, _bars.right, _bars.bottom);" + EOL +
+                "_statusBarBackground.getLayoutParams().height = _insets.getInsets(android.view.WindowInsets.Type.statusBars()).top;" + EOL +
+                "_statusBarBackground.requestLayout();" + EOL +
+                "_navigationBarBackground.getLayoutParams().height = _insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;" + EOL +
+                "_navigationBarBackground.requestLayout();" + EOL +
                 "return _insets;" + EOL +
                 "}" + EOL +
                 "});" + EOL +
