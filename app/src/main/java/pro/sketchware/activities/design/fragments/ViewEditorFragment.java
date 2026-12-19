@@ -57,6 +57,7 @@ import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.callback.ViewEditorCallback;
 import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.util.ViewUtil;
+import pro.sketchware.activities.editor.view.BuiltInWidgets;
 import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.core.codegen.XmlLayoutParser;
 
@@ -298,6 +299,9 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.addWidgetLayout(PaletteWidget.LayoutType.d, "");
         viewEditor.extraWidgetLayout("", "RadioGroup");
         viewEditor.extraWidgetLayout("", "RelativeLayout");
+        for (BuiltInWidgets.Preset preset : BuiltInWidgets.inSection(BuiltInWidgets.Section.LAYOUTS)) {
+            viewEditor.addPreset(preset, true);
+        }
         widgetsCreatorManager.addWidgetsByTitle("Layouts");
 
         viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_androidx_components), 0);
@@ -307,6 +311,9 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.extraWidgetLayout("", "CardView");
         viewEditor.extraWidgetLayout("", "TextInputLayout");
         viewEditor.extraWidgetLayout("", "SwipeRefreshLayout");
+        for (BuiltInWidgets.Preset preset : BuiltInWidgets.inSection(BuiltInWidgets.Section.ANDROIDX_LAYOUTS)) {
+            viewEditor.addPreset(preset, true);
+        }
         widgetsCreatorManager.addWidgetsByTitle("AndroidX");
 
         viewEditor.addWidget(PaletteWidget.WidgetType.c, "", "EditText", "Edit Text");
@@ -325,7 +332,15 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.extraWidget("", "SearchView", "SearchView");
         viewEditor.extraWidget("", "VideoView", "VideoView");
         viewEditor.addWidget(PaletteWidget.WidgetType.h, "", "WebView", "WebView");
+        for (BuiltInWidgets.Preset preset : BuiltInWidgets.inSection(BuiltInWidgets.Section.WIDGETS)) {
+            viewEditor.addPreset(preset, false);
+        }
         widgetsCreatorManager.addWidgetsByTitle("Widgets");
+        
+        viewEditor.paletteWidget.extraTitle("Material", 1);
+        for (BuiltInWidgets.Preset preset : BuiltInWidgets.inSection(BuiltInWidgets.Section.MATERIAL_WIDGETS)) {
+            viewEditor.addPreset(preset, false);
+        }
 
         viewEditor.paletteWidget.extraTitle(Helper.getResString(R.string.logic_editor_category_list), 1);
         viewEditor.addWidget(PaletteWidget.WidgetType.e, "", "ListView", "ListView");
