@@ -66,6 +66,12 @@ import pro.sketchware.activities.editor.view.item.ItemTabLayout;
 import pro.sketchware.activities.editor.view.item.ItemTextView;
 import pro.sketchware.activities.editor.view.item.ItemVerticalScrollView;
 import pro.sketchware.activities.editor.view.item.ItemWebView;
+
+import pro.sketchware.activities.editor.view.item.ItemConstraintLayout;
+import pro.sketchware.activities.editor.view.item.ItemFrameLayout;
+import pro.sketchware.activities.editor.view.item.ItemInclude;
+import pro.sketchware.activities.editor.view.item.ItemPlainView;
+
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
@@ -334,6 +340,10 @@ public class ViewPane extends RelativeLayout {
             case ViewBeans.VIEW_TYPE_WIDGET_OTPVIEW -> new ItemOTPView(context);
             case ViewBeans.VIEW_TYPE_WIDGET_CODEVIEW -> new ItemCodeView(context);
             case ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW -> new ItemRecyclerView(context);
+            case ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT -> new ItemConstraintLayout(context);
+            case ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT -> new ItemFrameLayout(context);
+            case ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE -> new ItemInclude(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_VIEW -> new ItemPlainView(context);
             default -> getUnknownItemView(viewBean);
         };
         item.setId(++viewIdCounter);
@@ -742,6 +752,10 @@ public class ViewPane extends RelativeLayout {
                 viewBean.parent = view.getTag() != null ? view.getTag().toString() : "";
                 viewBean.preParentType = viewBean.parentType;
                 viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_RELATIVE;
+            } else if (view instanceof ItemConstraintLayout) {
+                viewBean.parentType = ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
+            } else if (view instanceof ItemFrameLayout) {
+                viewBean.parentType = ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT;
             }
         } else {
             viewBean.preIndex = viewBean.index;
@@ -1054,6 +1068,10 @@ public class ViewPane extends RelativeLayout {
                 return ViewBean.VIEW_TYPE_LAYOUT_LINEAR;
             } else if (parent instanceof ItemRelativeLayout) {
                 return ViewBean.VIEW_TYPE_LAYOUT_RELATIVE;
+            } else if (parent instanceof ItemConstraintLayout) {
+                return ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
+            } else if (parent instanceof ItemFrameLayout) {
+                return ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT;
             } else if (parent instanceof ItemCardView) {
                 return ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW;
             } else if (parent instanceof ItemHorizontalScrollView) {
