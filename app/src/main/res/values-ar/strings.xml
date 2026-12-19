@@ -3830,4 +3830,12 @@
     <string name="manifest_manager_generated_header">خيارات المانيفست المولّد</string>
     <string name="manifest_manager_generated_ignored">يتم تجاهل هذه الخيارات أثناء استخدام XML المخصص.</string>
     <string name="manifest_manager_activities_empty">لم تتم إضافة أنشطة مخصصة بعد.</string>
+    <string name="design_preset_needs_material3">قم بتمكين Material 3 في إعدادات مكتبة المشروع لاستخدام هذا المكون..</string>
+    <string name="design_include_choose_layout">Layout to include</string>
+    <string name="design_include_no_layouts">قم بإنشاء تصميم آخر أولاً لإدراجه هنا.</string>
+    <string name="design_relations_circular">ستجعل هذه القاعدة الأدوات تعتمد على بعضها البعض في دائرة، وهو ما لا يسمح به RelativeLayout.</string>
+    <string name="event_widget_missing">لم يتم العثور على الأداة في هذا التصميمt</string>
+    <string name="design_relations_relative_one_anchor">في تخطيط RelativeLayout، يؤدي وجود نقطتي ارتكاز على نفس المحور إلى تمديد عنصر واجهة المستخدم بينهما، مما يؤدي إلى تحرير نقطة الارتكاز المقابلة. لتوسيط عنصر واجهة مستخدم بين عنصرين آخرين، استخدم تخطيط ConstraintLayout.</string>
+    <string name="design_relations_blueprint">مخطط</string>
+
 </resources>

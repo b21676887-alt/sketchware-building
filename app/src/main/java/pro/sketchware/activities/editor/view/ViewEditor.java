@@ -71,6 +71,7 @@ import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
 import pro.sketchware.widgets.IconCustomWidget;
 import pro.sketchware.activities.editor.view.palette.WidgetsCreatorManager;
+import pro.sketchware.activities.editor.view.palette.IconPreset;
 import pro.sketchware.activities.design.DesignActivity;
 
 @SuppressLint({"ClickableViewAccessibility", "SetTextI18n"})
@@ -414,8 +415,13 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                             setSelectedItem(addViews(widgetViews, true), true);
                         }
                     } else if (currentTouchedView instanceof IconBase icon) {
+                    
                         ViewBean bean = icon.getBean();
-                        bean.id = generateWidgetId(bean);
+                         bean.id = icon instanceof IconPreset preset
+                            ? generateWidgetId(preset.getPreset().idPrefix)
+                            : generateWidgetId(bean);
+                        
+                        
                         viewPane.updateViewBeanProperties(bean, (int) motionEvent.getRawX(), (int) motionEvent.getRawY());
                         ProjectDataManager.getProjectDataManager(scId).addView(xmlName, bean);
                         if (bean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON && projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
@@ -680,6 +686,15 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             } else if (currentTouchedView instanceof AndroidxOrMaterialView && !isAppCompatEnabled) {
                 SketchToast.warning(getContext(), Helper.getResString(R.string.design_library_guide_setup_first), SketchToast.TOAST_NORMAL).show();
                 return;
+            } else if (currentTouchedView instanceof IconPreset presetIcon) {
+                BuiltInWidgets.Preset preset = presetIcon.getPreset();
+                boolean material3 = new Material3LibraryManager(a).isMaterial3Enabled();
+                if (!preset.isAvailable(isAppCompatEnabled, material3)) {
+                    SketchToast.warning(getContext(), Helper.getResString(preset.requirement == BuiltInWidgets.Requirement.MATERIAL3
+                            ? R.string.design_preset_needs_material3
+                            : R.string.design_library_guide_setup_first), SketchToast.TOAST_NORMAL).show();
+                    return;
+                }
             }
         }
         paletteWidget.setScrollEnabled(false);
@@ -951,6 +966,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         View widget = paletteWidget.addWidget(widgetType, tag, text, resourceName);
         widget.setClickable(true);
         widget.setOnTouchListener(this);
+    }
+    
+    public void addPreset(BuiltInWidgets.Preset preset, boolean layout) {
+        View icon = paletteWidget.addPreset(preset, layout);
+        icon.setClickable(true);
+        icon.setOnTouchListener(this);
     }
 
     public void extraWidget(String tag, String title, String name) {
