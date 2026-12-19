@@ -73,6 +73,7 @@ import pro.sketchware.widgets.IconCustomWidget;
 import pro.sketchware.activities.editor.view.palette.WidgetsCreatorManager;
 import pro.sketchware.activities.editor.view.palette.IconPreset;
 import pro.sketchware.activities.design.DesignActivity;
+import pro.sketchware.util.library.Material3LibraryManager;
 
 @SuppressLint({"ClickableViewAccessibility", "SetTextI18n"})
 public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
@@ -688,7 +689,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                 return;
             } else if (currentTouchedView instanceof IconPreset presetIcon) {
                 BuiltInWidgets.Preset preset = presetIcon.getPreset();
-                boolean material3 = new Material3LibraryManager(a).isMaterial3Enabled();
+                boolean material3 = new Material3LibraryManager(scId).isMaterial3Enabled();
                 if (!preset.isAvailable(isAppCompatEnabled, material3)) {
                     SketchToast.warning(getContext(), Helper.getResString(preset.requirement == BuiltInWidgets.Requirement.MATERIAL3
                             ? R.string.design_preset_needs_material3
@@ -1018,6 +1019,25 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             if (typeInBounds) countItems[type] = counter;
             idBuilder.append(counter);
             candidateId = idBuilder.toString();
+        }
+    }
+
+    private String generateWidgetId(String idPrefix) {
+        ArrayList<ViewBean> existingViews = ProjectDataManager.getProjectDataManager(scId).getViews(xmlName);
+        int counter = 1;
+        while (true) {
+            String candidateId = idPrefix + counter;
+            boolean isIdUsed = false;
+            for (ViewBean view : existingViews) {
+                if (candidateId.equals(view.id)) {
+                    isIdUsed = true;
+                    break;
+                }
+            }
+            if (!isIdUsed) {
+                return candidateId;
+            }
+            counter++;
         }
     }
 

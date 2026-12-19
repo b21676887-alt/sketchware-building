@@ -49,6 +49,7 @@ import pro.sketchware.activities.editor.view.palette.IconVideoView;
 import pro.sketchware.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.widgets.IconCustomWidget;
+import pro.sketchware.activities.editor.view.BuiltInWidgets;
 
 public class PaletteWidget extends LinearLayout {
 
@@ -147,6 +148,12 @@ public class PaletteWidget extends LinearLayout {
         iconBase.setName(resourceName);
         widgetsContainer.addView(iconBase);
         return iconBase;
+    }
+
+    public View addPreset(BuiltInWidgets.Preset preset, boolean layout) {
+        IconPreset iconPreset = new IconPreset(getContext(), preset);
+        (layout ? layoutContainer : widgetsContainer).addView(iconPreset);
+        return iconPreset;
     }
 
     public void removeWidgetLayouts() {

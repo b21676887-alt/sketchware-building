@@ -581,7 +581,7 @@ public class ViewBeans {
             case VIEW_TYPE_WIDGET_AVATARVIEW -> R.drawable.ic_mtrl_camera;
             case VIEW_TYPE_LAYOUT_INCLUDE -> R.drawable.ic_mtrl_frame_source;
             case VIEW_TYPE_WIDGET_VIEW -> R.drawable.ic_mtrl_rectangle;
-            case VIEW_TYPE_WIDGET_UNITY_BANNER -> R.drawable.ic_mtrl_unity_ads;
+            case VIEW_TYPE_WIDGET_UNITY_BANNER -> R.drawable.ic_mtrl_ad;
             default -> id;
         };
     }
