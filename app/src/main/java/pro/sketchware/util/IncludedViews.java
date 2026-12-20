@@ -17,10 +17,12 @@ import java.util.List;
 import java.util.Set;
 
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectFileManager;
 
 
 import pro.sketchware.core.build.ViewBindingBuilder;
+import pro.sketchware.util.InjectAttributeHandler;
 
 /**
  * The widgets a screen reaches through its {@code <include>} tags, and the one name the logic editor, the event
@@ -197,9 +199,9 @@ public final class IncludedViews {
 
     /** The widgets the screen {@code screenXml} reaches through its includes, from the project's own layouts. */
     @NonNull
-    public static Result resolve(@NonNull ProjectDataManager data, @NonNull String screenXml) {
-        Set<String> layouts = layouts(data.a);
-        return resolve(screenXml, data.d(screenXml), xml -> layouts.contains(xml) ? data.d(xml) : null);
+    public static Result resolve(@NonNull ProjectDataStore data, @NonNull String screenXml) {
+        Set<String> layouts = layouts(data.projectId);
+        return resolve(screenXml, data.getViews(screenXml), xml -> layouts.contains(xml) ? data.getViews(xml) : null);
     }
 
     /**
@@ -208,21 +210,21 @@ public final class IncludedViews {
      * the list gets the item clicks; in an included layout that leaves text fields nobody can type in. Android
      * Studio adds no such attribute: a layout's widgets keep their own focus.
      */
-    public static boolean isIncludedOnly(@NonNull ProjectDataManager data, @NonNull String scId, @NonNull String fileName) {
-        ProjectFileManager files = ProjectDataManagerRegistry.b(scId);
+    public static boolean isIncludedOnly(@NonNull ProjectDataStore data, @NonNull String scId, @NonNull String fileName) {
+        ProjectFileManager files = ProjectDataManager.getFileManager(scId);
         List<String> layouts = new ArrayList<>();
-        for (ProjectFileBean file : files.b()) {
+        for (ProjectFileBean file : files.getActivities()) {
             layouts.add(file.getXmlName());
             if (file.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) layouts.add(file.getDrawerXmlName());
         }
-        for (ProjectFileBean file : files.c()) layouts.add(file.getXmlName());
+        for (ProjectFileBean file : files.getCustomViews()) layouts.add(file.getXmlName());
         boolean included = false;
         for (String xml : layouts) {
-            for (ViewBean list : data.f(xml)) {
+            for (ViewBean list : data.getViews(xml)) {
                 if (fileName.equals(list.customView)) return false;
             }
             if (!included) {
-                for (ViewBean bean : data.d(xml)) {
+                for (ViewBean bean : data.getViews(xml)) {
                     if (isInclude(bean) && fileName.equals(includedLayout(bean))) {
                         included = true;
                         break;
@@ -237,9 +239,9 @@ public final class IncludedViews {
     @NonNull
     public static Set<String> layouts(@NonNull String scId) {
         Set<String> layouts = new HashSet<>();
-        ProjectFileManager files = ProjectDataManagerRegistry.b(scId);
-        for (ProjectFileBean file : files.b()) layouts.add(file.getXmlName());
-        for (ProjectFileBean file : files.c()) layouts.add(file.getXmlName());
+        ProjectFileManager files = ProjectDataManager.getFileManager(scId);
+        for (ProjectFileBean file : files.getActivities()) layouts.add(file.getXmlName());
+        for (ProjectFileBean file : files.getCustomViews()) layouts.add(file.getXmlName());
         return layouts;
     }
 
@@ -248,14 +250,14 @@ public final class IncludedViews {
      * them (an include, an include nested in an included layout, or the widget itself inside an included layout)
      * loses that widget's events and the blocks' references to it, as deleting one of its own widgets does.
      */
-    public static void forgetLogicReachedThrough(@NonNull ProjectDataManager data, @NonNull String scId, @NonNull String xml,
+    public static void forgetLogicReachedThrough(@NonNull ProjectDataStore data, @NonNull String scId, @NonNull String xml,
                                                  @NonNull List<ViewBean> removed) {
         Set<String> ids = new HashSet<>();
         for (ViewBean bean : removed) {
             if (bean != null && bean.id != null) ids.add(bean.id);
         }
         if (ids.isEmpty()) return;
-        for (ProjectFileBean screen : ProjectDataManagerRegistry.b(scId).b()) {
+        for (ProjectFileBean screen : ProjectDataManager.getFileManager(scId).getActivities()) {
             for (Entry entry : resolve(data, screen.getXmlName()).entries) {
                 if (entry.reachedThrough(xml, ids)) forget(data, screen.getJavaName(), entry);
             }
@@ -266,7 +268,7 @@ public final class IncludedViews {
      * Call before the layouts {@code removedXmls} are deleted from the project, while they can still be resolved:
      * the screens {@code screens} lose the logic of the widgets they reached through them.
      */
-    public static void forgetLogicReachedThroughLayouts(@NonNull ProjectDataManager data, @NonNull List<ProjectFileBean> screens,
+    public static void forgetLogicReachedThroughLayouts(@NonNull ProjectDataStore data, @NonNull List<ProjectFileBean> screens,
                                                         @NonNull Set<String> removedXmls) {
         if (removedXmls.isEmpty()) return;
         for (ProjectFileBean screen : screens) {
@@ -278,9 +280,9 @@ public final class IncludedViews {
     }
 
     /** What eC does for a widget of the screen itself: its events with their blocks, and blocks pointing at it. */
-    private static void forget(ProjectDataManager data, String javaName, Entry entry) {
-        data.m(javaName, entry.id);
-        data.a(javaName, entry.view.getClassInfo(), entry.id, true);
+    private static void forget(ProjectDataStore data, String javaName, Entry entry) {
+        data.removeEventsByTarget(javaName, entry.id);
+        data.removeBlockReferences(javaName, entry.view.getClassInfo(), entry.id, true);
     }
 
     /**
@@ -288,14 +290,23 @@ public final class IncludedViews {
      * include. Null when there's none, e.g. after the widget was deleted.
      */
     @Nullable
-    public static ViewBean eventTarget(@NonNull ProjectDataManager data, @NonNull String screenXml, @NonNull String id) {
-        ViewBean view = data.c(screenXml, id);
-        if (view == null) view = data.c("_drawer_" + screenXml, id);
+    public static ViewBean eventTarget(@NonNull ProjectDataStore data, @NonNull String screenXml, @NonNull String id) {
+        ViewBean view = findView(data.getViews(screenXml), id);
+        if (view == null) view = findView(data.getViews("_drawer_" + screenXml), id);
         if (view == null) {
             Entry entry = resolve(data, screenXml).find(id);
             if (entry != null) view = entry.view;
         }
         return view;
+    }
+
+    @Nullable
+    private static ViewBean findView(@NonNull List<ViewBean> views, @Nullable String id) {
+        if (id == null) return null;
+        for (ViewBean view : views) {
+            if (view != null && id.equals(view.id)) return view;
+        }
+        return null;
     }
 
     /**
@@ -374,7 +385,8 @@ public final class IncludedViews {
     /** The layout an include points to, without {@code @layout/}, or "" when none was chosen. */
     @NonNull
     public static String includedLayout(@NonNull ViewBean include) {
-        String layout = include.inject == null ? null : InjectAttributes.get(include, "layout");
+        InjectAttributeHandler handler = new InjectAttributeHandler(include);
+        String layout = handler.contains("layout") ? handler.getAttributeValueOf("layout") : null;
         if (layout == null) return "";
         layout = layout.trim();
         return layout.startsWith("@layout/") ? layout.substring("@layout/".length()) : layout;
@@ -383,7 +395,8 @@ public final class IncludedViews {
     /** Whether the widget keeps its {@code android:id} in the XML ({@code tools:replace="android:id"} drops it). */
     public static boolean hasXmlId(@NonNull ViewBean bean) {
         if (bean.inject == null || bean.inject.isEmpty()) return true;
-        String replaced = InjectAttributes.get(bean, "tools:replace");
+        InjectAttributeHandler handler = new InjectAttributeHandler(bean);
+        String replaced = handler.contains("replace") ? handler.getAttributeValueOf("replace") : null;
         if (replaced == null) return true;
         for (String attribute : replaced.split(",")) {
             if (attribute.trim().equals("android:id")) return false;
