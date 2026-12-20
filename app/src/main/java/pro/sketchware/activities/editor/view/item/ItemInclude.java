@@ -13,7 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 
-//import pro.sketchware.util.IncludedViews;
+
 
 
 import pro.sketchware.beans.ViewBean;
@@ -21,7 +21,7 @@ import pro.sketchware.activities.editor.view.ItemView;
 
 
 import pro.sketchware.util.ViewUtil;
-
+import pro.sketchware.util.IncludedViews;
 /**
  * {@code <include>} in the layout editor. Like Android Studio's layout editor, it draws the included layout's
  * widgets, but as one block: the include is what gets selected, moved and deleted, and its widgets are edited in
@@ -67,7 +67,7 @@ public class ItemInclude extends View implements ItemView {
     /** The layout this include points to, or an empty string when none was chosen yet. */
     @NonNull
     public String getIncludedLayout() {
-        //return viewBean == null ? "" : IncludedViews.includedLayout(viewBean);
+        return viewBean == null ? "" : IncludedViews.includedLayout(viewBean);
     }
 
     /** The layout the drawn widgets come from. */
