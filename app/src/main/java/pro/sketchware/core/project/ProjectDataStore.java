@@ -21,7 +21,6 @@ import java.security.GeneralSecurityException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -31,6 +30,7 @@ import java.util.concurrent.Executors;
 
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.ProjectDataParser;
+import pro.sketchware.util.ViewHierarchy;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 /**
@@ -81,52 +81,26 @@ public class ProjectDataStore {
   }
   
   /**
-   * Returns a flattened, depth-first ordered list of views starting from root views.
-   * Root views are sorted by their {@link ViewBean#index}, then child views of
-   * container types are recursively appended.
+   * Returns the tree-ordered list of views starting from root views.
    *
    * @param list all views in a layout file (unsorted)
-   * @return views ordered for code generation (root first, then children depth-first)
+   * @return views ordered for code generation (roots first, then descendants in tree order)
    */
   public static ArrayList<ViewBean> getSortedRootViews(ArrayList<ViewBean> list) {
-    ArrayList<ViewBean> sortedViews = new ArrayList<>();
-    for (ViewBean viewBean : list) {
-      if (viewBean.parent.equals("root"))
-        sortedViews.add(viewBean); 
-    } 
-    sortedViews.sort(Comparator.comparingInt(v -> v.index));
-
-    for (ViewBean viewBean : list) {
-      int viewType = viewBean.type;
-      if ((viewType == 2 || viewType == 1 || viewType == 36 || viewType == 37 || viewType == 38 || viewType == 39 || viewType == 40 || viewType == 0 || viewType == 12) && viewBean.parent.equals("root"))
-        sortedViews.addAll(getChildViews(list, viewBean)); 
-    } 
-    return sortedViews;
+    return ViewHierarchy.sorted(list);
   }
   
   /**
-   * Recursively collects and sorts child views of the given parent, depth-first.
+   * Collects and sorts all descendants of the given parent in tree order.
    *
    * @param list       all views in a layout file
    * @param parentBean the parent view whose children to collect
-   * @return sorted child views (including nested children of container types)
+   * @return sorted child views and their descendants, regardless of view type
    */
   public static ArrayList<ViewBean> getChildViews(ArrayList<ViewBean> list, ViewBean parentBean) {
-    ArrayList<ViewBean> childViews = new ArrayList<>();
-    for (ViewBean viewBean : list) {
-      if (viewBean.parent.equals(parentBean.id))
-        childViews.add(viewBean); 
-    } 
-    childViews.sort(Comparator.comparingInt(v -> v.index));
-
-    for (ViewBean viewBean : list) {
-      if (viewBean.parent.equals(parentBean.id)) {
-        int viewType = viewBean.type;
-        if (viewType == 0 || viewType == 2 || viewType == 1 || viewType == 36 || viewType == 37 || viewType == 38 || viewType == 39 || viewType == 40 || viewType == 12)
-          childViews.addAll(getChildViews(list, viewBean)); 
-      } 
-    } 
-    return childViews;
+    ArrayList<ViewBean> descendants = ViewHierarchy.withDescendants(list, parentBean);
+    descendants.remove(0);
+    return descendants;
   }
   
   /**
@@ -723,13 +697,8 @@ public class ProjectDataStore {
   }
   
   public ArrayList<ViewBean> getViewWithChildren(String fileName, ViewBean viewBean) {
-    ArrayList<ViewBean> result = new ArrayList<>();
-    result.add(viewBean);
     ArrayList<ViewBean> views = viewMap.get(fileName);
-    if (views != null) {
-      result.addAll(getChildViews(views, viewBean));
-    }
-    return result;
+    return ViewHierarchy.withDescendants(views == null ? new ArrayList<>() : views, viewBean);
   }
   
   public HashMap<String, ArrayList<BlockBean>> getBlockMap(String fileName) {
