@@ -31,6 +31,7 @@ import java.util.concurrent.Executors;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.project.ProjectDataParser;
 import pro.sketchware.util.ViewHierarchy;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 /**
@@ -315,6 +316,7 @@ public class ProjectDataStore {
   public void removeView(ProjectFileBean fileBean, ViewBean targetBean) {
     if (!viewMap.containsKey(fileBean.getXmlName()))
       return; 
+    IncludedViews.forgetLogicReachedThrough(this, projectId, fileBean.getXmlName(), java.util.Collections.singletonList(targetBean));
     ArrayList<ViewBean> views = viewMap.get(fileBean.getXmlName());
     for (int i = views.size() - 1; i >= 0; i--) {
       if (views.get(i).id.equals(targetBean.id)) {

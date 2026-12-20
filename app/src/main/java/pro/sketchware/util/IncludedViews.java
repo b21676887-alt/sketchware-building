@@ -95,7 +95,13 @@ public final class IncludedViews {
         /** The same widget through the generated view binding classes, e.g. {@code binding.include1.button1}. */
         @NonNull
         public String bindingExpression() {
-            StringBuilder expression = new StringBuilder("binding");
+            return bindingExpression("binding");
+        }
+
+        /** The same widget through a binding root such as {@code binding.drawer}. */
+        @NonNull
+        public String bindingExpression(@NonNull String bindingRoot) {
+            StringBuilder expression = new StringBuilder(bindingRoot);
             for (String segment : path) {
                 expression.append('.').append(ViewBindingBuilder.generateParameterFromId(segment));
             }
@@ -223,16 +229,22 @@ public final class IncludedViews {
             for (ViewBean list : data.getViews(xml)) {
                 if (fileName.equals(list.customView)) return false;
             }
-            if (!included) {
-                for (ViewBean bean : data.getViews(xml)) {
-                    if (isInclude(bean) && fileName.equals(includedLayout(bean))) {
-                        included = true;
-                        break;
-                    }
-                }
+            if (!included && reachesIncludedLayout(data, xml, fileName, new HashSet<>())) {
+                included = true;
             }
         }
         return included;
+    }
+
+    private static boolean reachesIncludedLayout(ProjectDataStore data, String xml, String targetLayout, Set<String> visited) {
+        if (!visited.add(xml)) return false;
+        for (ViewBean bean : data.getViews(xml)) {
+            if (!isInclude(bean)) continue;
+            String layout = includedLayout(bean);
+            if (targetLayout.equals(layout)) return true;
+            if (!layout.isEmpty() && reachesIncludedLayout(data, layout + ".xml", targetLayout, visited)) return true;
+        }
+        return false;
     }
 
     /** The layouts of the project an include can point to: of its screens and of its custom views. */
@@ -240,7 +252,10 @@ public final class IncludedViews {
     public static Set<String> layouts(@NonNull String scId) {
         Set<String> layouts = new HashSet<>();
         ProjectFileManager files = ProjectDataManager.getFileManager(scId);
-        for (ProjectFileBean file : files.getActivities()) layouts.add(file.getXmlName());
+        for (ProjectFileBean file : files.getActivities()) {
+            layouts.add(file.getXmlName());
+            if (file.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) layouts.add(file.getDrawerXmlName());
+        }
         for (ProjectFileBean file : files.getCustomViews()) layouts.add(file.getXmlName());
         return layouts;
     }
@@ -261,6 +276,12 @@ public final class IncludedViews {
             for (Entry entry : resolve(data, screen.getXmlName()).entries) {
                 if (entry.reachedThrough(xml, ids)) forget(data, screen.getJavaName(), entry);
             }
+            String drawerXml = screen.getDrawerXmlName();
+            if (screen.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+                for (Entry entry : resolve(data, drawerXml).entries) {
+                    if (entry.reachedThrough(xml, ids)) forgetDrawer(data, screen.getJavaName(), entry);
+                }
+            }
         }
     }
 
@@ -276,6 +297,13 @@ public final class IncludedViews {
             for (Entry entry : resolve(data, screen.getXmlName()).entries) {
                 if (entry.reachedThroughLayouts(removedXmls)) forget(data, screen.getJavaName(), entry);
             }
+            if (screen.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+                for (Entry entry : resolve(data, screen.getDrawerXmlName()).entries) {
+                    if (entry.reachedThroughLayouts(removedXmls)) {
+                        forgetDrawer(data, screen.getJavaName(), entry);
+                    }
+                }
+            }
         }
     }
 
@@ -283,6 +311,14 @@ public final class IncludedViews {
     private static void forget(ProjectDataStore data, String javaName, Entry entry) {
         data.removeEventsByTarget(javaName, entry.id);
         data.removeBlockReferences(javaName, entry.view.getClassInfo(), entry.id, true);
+        data.removeBlockReferences(javaName, entry.view.getClassInfo(), entry.bindingExpression(), true);
+    }
+
+    private static void forgetDrawer(ProjectDataStore data, String javaName, Entry entry) {
+        String targetId = "_drawer_" + entry.id;
+        data.removeEventsByTarget(javaName, targetId);
+        data.removeBlockReferences(javaName, entry.view.getClassInfo(), "_drawer_" + entry.id, true);
+        data.removeBlockReferences(javaName, entry.view.getClassInfo(), entry.bindingExpression("binding.drawer"), true);
     }
 
     /**
@@ -291,10 +327,20 @@ public final class IncludedViews {
      */
     @Nullable
     public static ViewBean eventTarget(@NonNull ProjectDataStore data, @NonNull String screenXml, @NonNull String id) {
+        if (id.startsWith("_drawer_")) {
+            Entry drawerEntry = resolve(data, "_drawer_" + screenXml).find(id.substring("_drawer_".length()));
+            if (drawerEntry != null) return drawerEntry.view;
+            ViewBean drawerView = findView(data.getViews("_drawer_" + screenXml), id.substring("_drawer_".length()));
+            if (drawerView != null) return drawerView;
+        }
         ViewBean view = findView(data.getViews(screenXml), id);
         if (view == null) view = findView(data.getViews("_drawer_" + screenXml), id);
         if (view == null) {
             Entry entry = resolve(data, screenXml).find(id);
+            if (entry != null) view = entry.view;
+        }
+        if (view == null) {
+            Entry entry = resolve(data, "_drawer_" + screenXml).find(id);
             if (entry != null) view = entry.view;
         }
         return view;

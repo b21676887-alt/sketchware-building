@@ -13,6 +13,9 @@ import java.io.StringReader;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.io.EncryptedFileUtil;
 
 public class ProjectFileManager {
@@ -243,6 +246,7 @@ public class ProjectFileManager {
     if (fileType == 0) {
       for (ProjectFileBean projectFileBean : activities) {
         if (projectFileBean.fileType == fileType && projectFileBean.fileName.equals(fileName)) {
+          forgetIncludedViews(projectFileBean);
           activities.remove(projectFileBean);
           break;
         } 
@@ -250,11 +254,27 @@ public class ProjectFileManager {
     } else {
       for (ProjectFileBean projectFileBean : customViews) {
         if (projectFileBean.fileType == fileType && projectFileBean.fileName.equals(fileName)) {
+          if (fileType == ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW) {
+            forgetIncludedViews(projectFileBean);
+          }
           customViews.remove(projectFileBean);
           break;
         } 
       } 
     } 
+  }
+
+  private void forgetIncludedViews(ProjectFileBean removedFile) {
+    Set<String> removedXmls = new HashSet<>();
+    removedXmls.add(removedFile.getXmlName());
+    if (removedFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+      removedXmls.add(removedFile.getDrawerXmlName());
+    }
+
+    ArrayList<ProjectFileBean> remainingScreens = new ArrayList<>(getActivities());
+    remainingScreens.removeIf(screen -> screen.getXmlName().equals(removedFile.getXmlName()));
+    IncludedViews.forgetLogicReachedThroughLayouts(
+        ProjectDataManager.getProjectDataManager(projectId), remainingScreens, removedXmls);
   }
   
   public void setCustomViews(ArrayList<ProjectFileBean> customViews) {

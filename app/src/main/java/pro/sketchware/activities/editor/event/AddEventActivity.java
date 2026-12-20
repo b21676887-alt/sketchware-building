@@ -48,6 +48,7 @@ import pro.sketchware.activities.design.fragments.EventListFragment;
 import pro.sketchware.util.ViewUtil;
 import pro.sketchware.R;
 import pro.sketchware.util.UI;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.databinding.LogicPopupAddEventBinding;
 
 public class AddEventActivity extends BaseAppCompatActivity implements View.OnClickListener {
@@ -145,6 +146,26 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
 
                     if (!exists && !toNotAdd.contains("android:id")) {
                         addableViewEvents.add(new EventBean(EventBean.EVENT_TYPE_VIEW, view.type, view.id, viewEvent));
+                    }
+                }
+            }
+        }
+        for (IncludedViews.Entry entry : IncludedViews.resolve(projectDataManager, xmlName).entries) {
+            for (String viewEvent : EventRegistry.getEventsForClass(entry.view.getClassInfo())) {
+                boolean exists = existingViewEvents.contains(entry.id + "\n" + viewEvent);
+                if (!exists) {
+                    addableViewEvents.add(new EventBean(EventBean.EVENT_TYPE_VIEW, entry.view.type, entry.id, viewEvent));
+                }
+            }
+        }
+        if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
+            String drawerXmlName = projectFile.getDrawerXmlName();
+            for (IncludedViews.Entry entry : IncludedViews.resolve(projectDataManager, drawerXmlName).entries) {
+                for (String viewEvent : EventRegistry.getEventsForClass(entry.view.getClassInfo())) {
+                    String targetId = "_drawer_" + entry.id;
+                    boolean exists = existingDrawerViewEvents.contains(targetId + "\n" + viewEvent);
+                    if (!exists) {
+                        addableDrawerViewEvents.add(new EventBean(EventBean.EVENT_TYPE_DRAWER_VIEW, entry.view.type, targetId, viewEvent));
                     }
                 }
             }

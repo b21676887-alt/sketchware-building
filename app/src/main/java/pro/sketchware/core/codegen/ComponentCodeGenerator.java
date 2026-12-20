@@ -13,6 +13,7 @@ import java.util.Set;
 import pro.sketchware.util.MoreblockSpecUtils;
 import pro.sketchware.core.project.ComponentsHandler;
 import pro.sketchware.core.build.ViewBindingBuilder;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.core.codegen.BlockCodeRegistry;
 import pro.sketchware.core.codegen.BlockInterpreter;
 import pro.sketchware.core.codegen.CodeContext;
@@ -324,7 +325,7 @@ public class ComponentCodeGenerator {
     /**
      * @return Code of an adapter for a ListView
      */
-    public static String getListAdapterCode(CodeContext codeCtx, LayoutGenerator layoutGenerator, String widgetName, String itemResourceName, ArrayList<ViewBean> views, String onBindCustomViewLogic, boolean isViewBindingEnabled) {
+    public static String getListAdapterCode(CodeContext codeCtx, LayoutGenerator layoutGenerator, String widgetName, String itemResourceName, ArrayList<ViewBean> views, IncludedViews.Result includedViews, String onBindCustomViewLogic, boolean isViewBindingEnabled) {
         String className = getAdapterClassName(widgetName, isViewBindingEnabled);
 
         String initializers = "";
@@ -335,6 +336,7 @@ public class ComponentCodeGenerator {
                 initializersBuilder.append(getViewInitializerString(bean)).append("\r\n");
             }
         }
+        initializersBuilder.append(getIncludedViewInitializers(includedViews, isViewBindingEnabled));
         initializers = initializersBuilder.toString();
 
         String baseCode = "public class " + className + " extends BaseAdapter {\r\n" +
@@ -726,7 +728,7 @@ public class ComponentCodeGenerator {
     }
 
     public static String pagerAdapter(CodeContext codeCtx, LayoutGenerator layoutGenerator, String pagerName, String
-                                              pagerItemLayoutName, ArrayList<ViewBean> pagerItemViews, String onBindCustomViewLogic,
+                                              pagerItemLayoutName, ArrayList<ViewBean> pagerItemViews, IncludedViews.Result includedViews, String onBindCustomViewLogic,
                                       boolean isViewBindingEnabled) {
         String adapterName = getAdapterClassName(pagerName, isViewBindingEnabled);
 
@@ -738,6 +740,7 @@ public class ComponentCodeGenerator {
                 viewInitBuilder.append(getViewInitializerString(bean)).append("\r\n");
             }
         }
+        viewInitBuilder.append(getIncludedViewInitializers(includedViews, isViewBindingEnabled));
         viewsInitializer = viewInitBuilder.toString();
 
         String baseCode = "public class " + adapterName + " extends PagerAdapter {\r\n" +
@@ -816,7 +819,7 @@ public class ComponentCodeGenerator {
     }
 
     public static String recyclerViewAdapter(CodeContext codeCtx, LayoutGenerator layoutGenerator, String recyclerViewName, String
-                                                     itemLayoutName, ArrayList<ViewBean> itemViews, String onBindCustomViewLogic,
+                                                     itemLayoutName, ArrayList<ViewBean> itemViews, IncludedViews.Result includedViews, String onBindCustomViewLogic,
                                              boolean isViewBindingEnabled) {
         String adapterName = getAdapterClassName(recyclerViewName, isViewBindingEnabled);
         String viewsInitializer = "";
@@ -827,6 +830,7 @@ public class ComponentCodeGenerator {
                 viewInitBuilder.append(getViewInitializerString(bean)).append("\r\n");
             }
         }
+        viewInitBuilder.append(getIncludedViewInitializers(includedViews, isViewBindingEnabled));
         viewsInitializer = viewInitBuilder.toString();
 
         String baseCode = "public class " + adapterName + " extends RecyclerView.Adapter<" + adapterName + ".ViewHolder> {\r\n" +
@@ -884,6 +888,18 @@ public class ComponentCodeGenerator {
                 "}\r\n" +
                 "}\r\n" +
                 "}\r\n";
+    }
+
+    private static String getIncludedViewInitializers(IncludedViews.Result includedViews, boolean isViewBindingEnabled) {
+        if (includedViews == null || isViewBindingEnabled) return "";
+        StringBuilder initializers = new StringBuilder();
+        for (IncludedViews.Entry entry : includedViews.entries) {
+            ViewBean view = entry.view;
+            String type = view.convert.isEmpty() ? view.getClassInfo().getClassName() : view.convert;
+            initializers.append("final ").append(type).append(' ').append(entry.id)
+                    .append(" = ").append(entry.lookupExpression("_view")).append(";\r\n");
+        }
+        return initializers.toString();
     }
 
     /**

@@ -1,6 +1,7 @@
 package pro.sketchware.core.codegen;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.SketchwareConstants;
 
 import static pro.sketchware.util.relativelayout.RelativeLayoutAttributes.RELATIVE_ID_ATTRIBUTES;
@@ -42,6 +43,7 @@ import pro.sketchware.SketchApplication;
 import pro.sketchware.core.resources.ColorResourceResolver;
 import pro.sketchware.tools.InjectRootLayoutManager;
 import pro.sketchware.util.InjectAttributeHandler;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.PropertiesUtil;
 import pro.sketchware.util.xml.XmlBuilder;
 
@@ -77,12 +79,27 @@ public class LayoutGenerator {
     private XmlBuilder collapsingToolbarLayout = null;
     private ColorResourceResolver colorResourceResolver;
     private boolean excludeAppCompat;
+    private Boolean includedOnlyCustomView;
 
     public LayoutGenerator(BuildConfig buildConfig, ProjectFileBean projectFileBean) {
         this.buildConfig = buildConfig;
         projectFile = projectFileBean;
         rootManager = new InjectRootLayoutManager(buildConfig.sc_id);
         aci = new AppCompatInjection(buildConfig, projectFileBean);
+    }
+
+    private boolean isIncludedOnlyCustomView() {
+        if (projectFile.fileType != ProjectFileBean.PROJECT_FILE_TYPE_CUSTOM_VIEW
+                || buildConfig.sc_id == null || buildConfig.sc_id.isEmpty()) {
+            return false;
+        }
+        if (includedOnlyCustomView == null) {
+            includedOnlyCustomView = IncludedViews.isIncludedOnly(
+                    ProjectDataManager.getProjectDataManager(buildConfig.sc_id),
+                    buildConfig.sc_id,
+                    projectFile.fileName);
+        }
+        return includedOnlyCustomView;
     }
 
     public static String formatColor(int color) {
@@ -421,7 +438,10 @@ public class LayoutGenerator {
                     case ViewBeans.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW:
                     case ViewBeans.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW:
                     case ViewBeans.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW:
-                        if (!hasAttr("focusable", viewBean) && !toNotAdd.contains("android:focusable") && !injectHandler.contains("focusable")) {
+                        if (!isIncludedOnlyCustomView()
+                                && !hasAttr("focusable", viewBean)
+                                && !toNotAdd.contains("android:focusable")
+                                && !injectHandler.contains("focusable")) {
                             widgetTag.addAttribute("android", "focusable", "false");
                         }
                         break;

@@ -106,6 +106,7 @@ import pro.sketchware.core.callback.BlockSizeListener;
 import pro.sketchware.core.validation.IdentifierValidator;
 import pro.sketchware.core.project.BlockHistoryManager;
 import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ResourceManager;
@@ -969,11 +970,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                             String xmlName = projectFile.getXmlName();
                             if (eventName.equals("onBindCustomView")) {
                                 var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
-                                var view = projectDataStore.getViewBean(xmlName, id);
-                                if (view == null) {
-                                    // Event is of a Drawer View
-                                    view = projectDataStore.getViewBean("_drawer_" + xmlName, id);
-                                }
+                                var view = IncludedViews.eventTarget(projectDataStore, xmlName, id);
+                                if (view == null) continue;
                                 String customView = view.customView;
                                 if (customView != null) {
                                     xmlName = ProjectFileBean.getXmlName(customView);
@@ -1399,6 +1397,16 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         return radioButton;
     }
 
+    private RadioButton createViewRadioButton(String type, String labelId, String reference) {
+        RadioButton radioButton = new RadioButton(this);
+        radioButton.setText(type + " : " + labelId);
+        radioButton.setTag(reference);
+        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (ViewUtil.dpToPx(this, 1.0f) * 40.0f));
+        radioButton.setGravity(Gravity.CENTER | Gravity.LEFT);
+        radioButton.setLayoutParams(layoutParams);
+        return radioButton;
+    }
+
     public void addVariable(int i, String variableName) {
         ProjectDataManager.getProjectDataManager(scId).addVariable(projectFile.getJavaName(), i, variableName);
         onBlockSizeChanged(0, ContextCompat.getColor(this, R.color.palette_variable));
@@ -1708,10 +1716,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
         if (eventName.equals("onBindCustomView")) {
             var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
-            var view = projectDataStore.getViewBean(xmlName, id);
-            if (view == null) {
-                view = projectDataStore.getViewBean("_drawer_" + xmlName, id);
-            }
+            var view = IncludedViews.eventTarget(projectDataStore, xmlName, id);
             if (view != null && view.customView != null) {
                 xmlName = ProjectFileBean.getXmlName(view.customView);
             }
@@ -1719,6 +1724,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
         dialog.setTitle(R.string.logic_editor_title_select_view);
         ArrayList<ViewBean> views = ProjectDataManager.getProjectDataManager(scId).getViews(xmlName);
+        var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
         for (ViewBean viewBean : views) {
             String convert = viewBean.convert;
             String typeName = convert.isEmpty() ? ViewBean.getViewTypeName(viewBean.type) : IdGenerator.getLastPath(convert);
@@ -1731,6 +1737,18 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                     }
                 }
                 ExtraMenuBean.setupSearchView(customView, viewGroup);
+            }
+        }
+        IncludedViews.Result includedViews = IncludedViews.resolve(projectDataStore, xmlName);
+        for (IncludedViews.Entry entry : includedViews.entries) {
+            ViewBean viewBean = entry.view;
+            String convert = viewBean.convert;
+            String typeName = convert.isEmpty() ? ViewBean.getViewTypeName(viewBean.type) : IdGenerator.getLastPath(convert);
+            String classInfo = fieldBlock.getClassInfo().getClassName();
+            if ((classInfo.equals("CheckBox") && viewBean.getClassInfo().matchesType("CompoundButton"))
+                    || viewBean.getClassInfo().matchesType(classInfo)) {
+                String reference = includedViews.reference(entry.id, isViewBindingEnabled);
+                viewGroup.addView(createViewRadioButton(typeName, entry.id, reference));
             }
         }
 

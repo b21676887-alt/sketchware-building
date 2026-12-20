@@ -457,9 +457,10 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     public void deleteWidget(ViewBean viewBean) {
-        ArrayList<ViewBean> viewsToRemove = ProjectDataManager.getProjectDataManager(scId).getViewWithChildren(xmlName, viewBean);
+        var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
+        ArrayList<ViewBean> viewsToRemove = projectDataStore.getViewWithChildren(xmlName, viewBean);
         for (int size = viewsToRemove.size() - 1; size >= 0; size--) {
-            ProjectDataManager.getProjectDataManager(scId).removeView(projectFileBean, viewsToRemove.get(size));
+            projectDataStore.removeView(projectFileBean, viewsToRemove.get(size));
         }
         removeViews(viewsToRemove, true);
     }

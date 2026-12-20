@@ -43,6 +43,7 @@ import pro.sketchware.core.codegen.StringResource;
 import pro.sketchware.core.project.FileResConfig;
 import pro.sketchware.util.FileUtil;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.IncludedViews;
 
 /**
  * Populates the logic editor's palette with blocks for each category.
@@ -162,6 +163,14 @@ public class ExtraPaletteBlock {
             }
         }
     }
+    var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
+    IncludedViews.Result includedViews = IncludedViews.resolve(projectDataStore, xmlName);
+    for (IncludedViews.Entry entry : includedViews.entries) {
+        ViewBean view = entry.view;
+        String typeName = view.convert.isEmpty() ? ViewBean.getViewTypeName(view.type) : IdGenerator.getLastPath(view.convert);
+        String reference = includedViews.reference(entry.id, isViewBindingEnabled);
+        logicEditor.createPaletteBlockWithComponent(reference, "v", typeName, "getVar").setTag(reference);
+    }
 
     private final class SearchIndexCollector implements LogicEditorActivity.PaletteBuildInterceptor {
         private final View placeholderView = new View(logicEditor);
@@ -266,19 +275,22 @@ public class ExtraPaletteBlock {
         }
         if (eventName.equals("onBindCustomView")) {
             var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
-            var view = projectDataStore.getViewBean(xmlName, logicEditor.id);
-            if (view == null) {
-                // in case the View's in a Drawer
-                view = projectDataStore.getViewBean("_drawer_" + xmlName, logicEditor.id);
-            }
+            var view = IncludedViews.eventTarget(projectDataStore, xmlName, logicEditor.id);
             if (view == null) {
                 mapSave.put(widgetType, false);
                 return false;
             }
             String customView = view.customView;
             if (customView != null && !customView.isEmpty()) {
-                for (ViewBean viewBean : ProjectDataManager.getProjectDataManager(sc_id).getViews(ProjectFileBean.getXmlName(customView))) {
+                String customViewXml = ProjectFileBean.getXmlName(customView);
+                for (ViewBean viewBean : projectDataStore.getViews(customViewXml)) {
                     if (viewBean.getClassInfo().matchesType(widgetType)) {
+                        mapSave.put(widgetType, true);
+                        return true;
+                    }
+                }
+                for (IncludedViews.Entry entry : IncludedViews.resolve(projectDataStore, customViewXml).entries) {
+                    if (entry.view.getClassInfo().matchesType(widgetType)) {
                         mapSave.put(widgetType, true);
                         return true;
                     }
@@ -445,15 +457,12 @@ public class ExtraPaletteBlock {
         if (eventName.equals("onBindCustomView")) {
             String viewId = logicEditor.id;
             var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
-            ViewBean viewBean = projectDataStore.getViewBean(xmlName, viewId);
-            if (viewBean == null) {
-                // Event is of a Drawer View
-                viewBean = projectDataStore.getViewBean("_drawer_" + xmlName, viewId);
-            }
+            ViewBean viewBean = IncludedViews.eventTarget(projectDataStore, xmlName, viewId);
             if (viewBean == null) return;
             String viewBeanCustomView = viewBean.customView;
             if (viewBeanCustomView != null && !viewBeanCustomView.isEmpty()) {
-                ArrayList<ViewBean> customViews = ProjectDataManager.getProjectDataManager(sc_id).getViews(ProjectFileBean.getXmlName(viewBeanCustomView));
+                String customViewXml = ProjectFileBean.getXmlName(viewBeanCustomView);
+                ArrayList<ViewBean> customViews = projectDataStore.getViews(customViewXml);
                 for (int i = 0, customViewsSize = customViews.size(); i < customViewsSize; i++) {
                     ViewBean customView = customViews.get(i);
 
@@ -466,6 +475,13 @@ public class ExtraPaletteBlock {
                         String resultId = isViewBindingEnabled ? "binding." + ViewBindingBuilder.generateParameterFromId(customView.id) : customView.id;
                         logicEditor.createPaletteBlockWithComponent(resultId, "v", typeName, "getVar").setTag(resultId);
                     }
+                }
+                IncludedViews.Result includedViews = IncludedViews.resolve(projectDataStore, customViewXml);
+                for (IncludedViews.Entry entry : includedViews.entries) {
+                    ViewBean customView = entry.view;
+                    String typeName = customView.convert.isEmpty() ? ViewBean.getViewTypeName(customView.type) : IdGenerator.getLastPath(customView.convert);
+                    String resultId = includedViews.reference(entry.id, isViewBindingEnabled);
+                    logicEditor.createPaletteBlockWithComponent(resultId, "v", typeName, "getVar").setTag(resultId);
                 }
             }
             logicEditor.createPaletteBlock(" ", "notifyDataSetChanged");
@@ -510,6 +526,16 @@ public class ExtraPaletteBlock {
                         logicEditor.createPaletteBlockWithComponent(isViewBindingEnabled ? "binding.drawer." + ViewBindingBuilder.generateParameterFromId(drawerView.id) : id, "v", typeName, "getVar").setTag(id);
                     }
                 }
+            }
+            var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
+            IncludedViews.Result includedDrawerViews = IncludedViews.resolve(projectDataStore, projectFile.getDrawerXmlName());
+            for (IncludedViews.Entry entry : includedDrawerViews.entries) {
+                ViewBean view = entry.view;
+                String typeName = view.convert.isEmpty() ? ViewBean.getViewTypeName(view.type) : IdGenerator.getLastPath(view.convert);
+                String reference = isViewBindingEnabled
+                        ? entry.bindingExpression("binding.drawer")
+                        : "_drawer_" + entry.id;
+                logicEditor.createPaletteBlockWithComponent(reference, "v", typeName, "getVar").setTag(reference);
             }
         }
     }

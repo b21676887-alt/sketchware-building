@@ -16,6 +16,9 @@ import pro.sketchware.core.codegen.BlockLoader;
 import pro.sketchware.core.build.ViewBindingBuilder;
 import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
+import pro.sketchware.util.IncludedViews;
 
 /**
  * Converts a chain of {@link BlockBean}s into executable Java source code.
@@ -43,6 +46,8 @@ public class BlockInterpreter {
     public final boolean isViewBindingEnabled;
     public final CodeContext codeContext;
     public final String currentXmlName;
+    private final IncludedViews.Result includedViews;
+    private final IncludedViews.Result includedDrawerViews;
     private static final Set<String> viewParamsTypes = Set.of(
             "%m.view", "%m.layout", "%m.textview", "%m.button", "%m.edittext", "%m.imageview", "%m.recyclerview",
             "%m.listview", "%m.gridview", "%m.cardview", "%m.viewpager", "%m.webview", "%m.videoview", "%m.progressbar",
@@ -73,6 +78,14 @@ public class BlockInterpreter {
         this.eventBlocks = eventBlocks;
         this.isViewBindingEnabled = isViewBindingEnabled;
         this.currentXmlName = currentXmlName;
+        if (currentXmlName != null && buildConfig != null && buildConfig.sc_id != null && !buildConfig.sc_id.isEmpty()) {
+            ProjectDataStore data = ProjectDataManager.getProjectDataManager(buildConfig.sc_id);
+            includedViews = IncludedViews.resolve(data, currentXmlName);
+            includedDrawerViews = IncludedViews.resolve(data, "_drawer_" + currentXmlName);
+        } else {
+            includedViews = null;
+            includedDrawerViews = null;
+        }
     }
 
     /**
@@ -303,6 +316,19 @@ public class BlockInterpreter {
 
         if (isWidgetParam) {
             String bindingStart = "binding.";
+            if (isViewBindingEnabled && includedViews != null) {
+                IncludedViews.Entry entry = includedViews.find(param);
+                if (entry != null) {
+                    return entry.bindingExpression();
+                }
+                if (includedDrawerViews != null) {
+                    String drawerId = param.startsWith("_drawer_") ? param.substring("_drawer_".length()) : param;
+                    entry = includedDrawerViews.find(drawerId);
+                    if (entry != null) {
+                        return entry.bindingExpression("binding.drawer");
+                    }
+                }
+            }
             if (isViewBindingEnabled && !param.isEmpty() && !param.startsWith("@") && !param.startsWith(bindingStart)) {
                 return bindingStart + ViewBindingBuilder.generateParameterFromId(param);
             }

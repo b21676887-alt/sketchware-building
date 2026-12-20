@@ -16,6 +16,7 @@ import java.util.Map;
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.codegen.ComponentExtraCode;
 import pro.sketchware.core.build.ViewBindingBuilder;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.core.codegen.BlockInterpreter;
 import pro.sketchware.core.codegen.CodeContext;
 import pro.sketchware.core.codegen.EventRegistry;
@@ -29,6 +30,8 @@ public class EventCodeGenerator {
     private final ArrayList<ActivityEvent> activityEvents = new ArrayList<>();
     private final ArrayList<Event> authEvents = new ArrayList<>();
     private final ArrayList<Event> drawerViewEvents = new ArrayList<>();
+    private final IncludedViews.Result includedViews;
+    private final IncludedViews.Result includedDrawerViews;
     private final ArrayList<ComponentCallback> callbackEvents = new ArrayList<>();
     private final ArrayList<String> imports = new ArrayList<>();
     private final HashMap<String, String> activityLifecycleEvents = new HashMap<>();
@@ -46,12 +49,20 @@ public class EventCodeGenerator {
         isViewBindingEnabled = projectSettings.getValue(ProjectSettings.SETTING_ENABLE_VIEWBINDING, "false").equals("true");
 
         ArrayList<ViewBean> views = new ArrayList<>(projectDataStore.getViews(projectFileBean.getXmlName()));
+        includedViews = IncludedViews.resolve(projectDataStore, projectFileBean.getXmlName());
+        includedDrawerViews = projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)
+                ? IncludedViews.resolve(projectDataStore, projectFileBean.getDrawerXmlName())
+                : null;
         if (projectFileBean.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
             ViewBean fab = projectDataStore.getFabView(projectFileBean.getXmlName());
             views.add(fab);
         }
         for (ViewBean view : views) {
             viewEvents.add(new Event(this, isViewBindingEnabled ? "binding." + ViewBindingBuilder.generateParameterFromId(view.id) : view.id, view.getClassInfo(), isViewBindingEnabled));
+        }
+        for (IncludedViews.Entry entry : includedViews.entries) {
+            String reference = includedViews.reference(entry.id, isViewBindingEnabled);
+            viewEvents.add(new Event(this, reference, entry.view.getClassInfo(), isViewBindingEnabled));
         }
 
         ArrayList<ComponentBean> components = projectDataStore.getComponents(projectFileBean.getJavaName());
@@ -68,6 +79,14 @@ public class EventCodeGenerator {
             ArrayList<ViewBean> drawerViews = projectDataStore.getViews(projectFileBean.getDrawerXmlName());
             for (ViewBean view : drawerViews) {
                 drawerViewEvents.add(new Event(this, isViewBindingEnabled ? "binding.drawer." + ViewBindingBuilder.generateParameterFromId(view.id) : "_drawer_" + view.id, view.getClassInfo(), isViewBindingEnabled));
+            }
+            if (includedDrawerViews != null) {
+                for (IncludedViews.Entry entry : includedDrawerViews.entries) {
+                    String reference = isViewBindingEnabled
+                            ? entry.bindingExpression("binding.drawer")
+                            : "_drawer_" + entry.id;
+                    drawerViewEvents.add(new Event(this, reference, entry.view.getClassInfo(), isViewBindingEnabled));
+                }
             }
         }
 
@@ -240,6 +259,23 @@ public class EventCodeGenerator {
                 return;
             }
         }
+        if (includedDrawerViews != null) {
+            String includedId = targetId.startsWith("_drawer_")
+                    ? targetId.substring("_drawer_".length())
+                    : targetId;
+            IncludedViews.Entry entry = includedDrawerViews.find(includedId);
+            if (entry != null) {
+                String reference = isViewBindingEnabled
+                        ? entry.bindingExpression("binding.drawer")
+                        : "_drawer_" + entry.id;
+                for (Event next : drawerViewEvents) {
+                    if (next.id.equals(reference)) {
+                        next.addEvent(entry.id, eventName, eventLogic);
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     public String generateDrawerEvents() {
@@ -276,6 +312,16 @@ public class EventCodeGenerator {
             if (next.id.equals(isViewBindingEnabled ? "binding." + ViewBindingBuilder.generateParameterFromId(targetId) : targetId)) {
                 next.addEvent(targetId, eventName, eventLogic);
                 return;
+            }
+        }
+        IncludedViews.Entry entry = includedViews.find(targetId);
+        if (entry != null) {
+            String reference = includedViews.reference(targetId, isViewBindingEnabled);
+            for (Event next : viewEvents) {
+                if (next.id.equals(reference)) {
+                    next.addEvent(targetId, eventName, eventLogic);
+                    return;
+                }
             }
         }
     }
