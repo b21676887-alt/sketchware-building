@@ -163,15 +163,6 @@ public class ExtraPaletteBlock {
             }
         }
     }
-    var projectDataStore = ProjectDataManager.getProjectDataManager(sc_id);
-    IncludedViews.Result includedViews = IncludedViews.resolve(projectDataStore, xmlName);
-    for (IncludedViews.Entry entry : includedViews.entries) {
-        ViewBean view = entry.view;
-        String typeName = view.convert.isEmpty() ? ViewBean.getViewTypeName(view.type) : IdGenerator.getLastPath(view.convert);
-        String reference = includedViews.reference(entry.id, isViewBindingEnabled);
-        logicEditor.createPaletteBlockWithComponent(reference, "v", typeName, "getVar").setTag(reference);
-    }
-
     private final class SearchIndexCollector implements LogicEditorActivity.PaletteBuildInterceptor {
         private final View placeholderView = new View(logicEditor);
 
