@@ -344,10 +344,19 @@ public class PropertyAttributeItem extends RelativeLayout implements View.OnClic
         if (!(getContext() instanceof Activity activity)) return;
         String current = value.isEmpty() ? "#FF000000" : value;
         ColorPickerDialog picker = new ColorPickerDialog(activity, current, false, false, scId);
-        picker.setColorPickerCallback(new pro.sketchware.util.PCP(null) {
+        picker.setColorPickerCallback(new ColorPickerDialog.OnColorPickedListener() {
             @Override
-            public void onColorPicked(String hex) {
-                commit(hex);
+            public void onColorPicked(int color) {
+                commit(String.format("#%08X", color));
+            }
+
+            @Override
+            public void onResourceColorPicked(String color, int i2) {
+                if (color != null && !color.isEmpty()) {
+                    commit(color.startsWith("@color/") || color.startsWith("?") ? color : "@color/" + color);
+                } else {
+                    commit(String.format("#%08X", i2));
+                }
             }
         });
         picker.showAtLocation(anchor, Gravity.CENTER, 0, 0);
@@ -388,7 +397,7 @@ public class PropertyAttributeItem extends RelativeLayout implements View.OnClic
                 "sans-serif-thin", "sans-serif-black", "sans-serif-condensed", "serif", "monospace", "cursive"));
         try {
             ArrayList<String> files = new ArrayList<>();
-            FileUtil.listDir(SketchwarePaths.getProjectResourceDir(scId) + File.separator + "font", files);
+            FileUtil.listDir(SketchwarePaths.getProjectResourcePath(scId) + File.separator + "font", files);
             for (String path : files) {
                 String name = new File(path).getName();
                 int dot = name.lastIndexOf('.');
