@@ -10,7 +10,6 @@ import android.widget.RelativeLayout;
 import androidx.annotation.NonNull;
 
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.activities.editor.view.EditorChildren;
 import pro.sketchware.activities.editor.view.ItemView;
 import pro.sketchware.activities.editor.view.ScrollContainer;
 
@@ -32,11 +31,17 @@ public class ItemRelativeLayout extends RelativeLayout implements ItemView, Scro
 
     @Override
     public void reindexChildren() {
-        EditorChildren.reindex(this);
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof ItemView editorItem) {
+                editorItem.getBean().index = i;
+            }
+        }
     }
 
     private void initialize(Context context) {
         setDrawingCacheEnabled(true);
+        setWillNotDraw(false);
         setMinimumWidth((int) ViewUtil.dpToPx(context, 32.0F));
         setMinimumHeight((int) ViewUtil.dpToPx(context, 32.0F));
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -46,9 +51,16 @@ public class ItemRelativeLayout extends RelativeLayout implements ItemView, Scro
 
     @Override
     public void addView(View child, int index) {
-        // index counts editor widgets, not raw children (see EditorChildren).
-
-        super.addView(child, EditorChildren.insertionIndex(this, index));
+        int childCount = getChildCount();
+        if (index > childCount) {
+            super.addView(child);
+            return;
+        }
+        int insertIdx = 0;
+        while (insertIdx < childCount && getChildAt(insertIdx).getVisibility() != View.GONE) {
+            insertIdx++;
+        }
+        super.addView(child, index);
     }
 
     @Override

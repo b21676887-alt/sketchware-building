@@ -13,7 +13,6 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.activities.editor.view.EditorChildren;
 import pro.sketchware.activities.editor.view.ItemView;
 import pro.sketchware.activities.editor.view.ScrollContainer;
 
@@ -36,6 +35,7 @@ public class ItemHorizontalScrollView extends FrameLayout implements ItemView, S
 
     private void initialize(Context context) {
         setDrawingCacheEnabled(true);
+        setWillNotDraw(false);
         setMinimumWidth((int) ViewUtil.dpToPx(context, 32.0f));
         setMinimumHeight((int) ViewUtil.dpToPx(context, 32.0f));
         drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -44,9 +44,28 @@ public class ItemHorizontalScrollView extends FrameLayout implements ItemView, S
 
     @Override
     public void addView(View child, int index) {
-        // index counts editor widgets, not raw children (see EditorChildren).
-
-        super.addView(child, EditorChildren.insertionIndex(this, index));
+        int childCount = getChildCount();
+        if (index > childCount) {
+            addView(child);
+            return;
+        }
+        int goneIndex = -1;
+        int idx = 0;
+        while (true) {
+            if (idx >= childCount) {
+                break;
+            }
+            if (getChildAt(idx).getVisibility() == View.GONE) {
+                goneIndex = idx;
+                break;
+            }
+            idx++;
+        }
+        if (goneIndex >= 0 && index >= goneIndex) {
+            super.addView(child, index + 1);
+        } else {
+            super.addView(child, index);
+        }
     }
 
     @Override
@@ -129,16 +148,16 @@ public class ItemHorizontalScrollView extends FrameLayout implements ItemView, S
             if (lastTouchX < 0.0f) {
                 lastTouchX = currentTouchX;
             }
-            int i = (int) (lastTouchX - currentTouchX);
+            int scrollDelta = (int) (lastTouchX - currentTouchX);
             lastTouchX = currentTouchX;
-            if (i <= 0) {
+            if (scrollDelta <= 0) {
                 if (getScrollX() <= 0) {
-                    i = 0;
+                    scrollDelta = 0;
                 }
-                scrollOffset = Math.max(-getScrollX(), i);
+                scrollOffset = Math.max(-getScrollX(), scrollDelta);
             } else {
                 int paddingRight = ((view.getRight() - getScrollX()) - getWidth()) + getPaddingRight();
-                scrollOffset = paddingRight > 0 ? Math.min(paddingRight, i) : 0;
+                scrollOffset = paddingRight > 0 ? Math.min(paddingRight, scrollDelta) : 0;
             }
             if (scrollOffset != 0) {
                 scrollBy(scrollOffset, 0);
@@ -180,7 +199,7 @@ public class ItemHorizontalScrollView extends FrameLayout implements ItemView, S
     public void onSizeChanged(int newWidth, int newHeight, int oldWidth, int oldHeight) {
         super.onSizeChanged(newWidth, newHeight, oldWidth, oldHeight);
         View focusedView = findFocus();
-        if (focusedView == null || this == focusedView || !a(focusedView, getRight() - getLeft())) {
+        if (focusedView == null || this == focusedView || !isViewVisibleInScroll(focusedView, getRight() - getLeft())) {
             return;
         }
         focusedView.getDrawingRect(rect);
@@ -226,10 +245,17 @@ public class ItemHorizontalScrollView extends FrameLayout implements ItemView, S
 
     @Override
     public void reindexChildren() {
-        EditorChildren.reindex(this);
+        int viewIndex = 0;
+        for (int childIdx = 0; childIdx < getChildCount(); childIdx++) {
+            KeyEvent.Callback firstChild = getChildAt(childIdx);
+            if (firstChild instanceof ItemView) {
+                ((ItemView) firstChild).getBean().index = viewIndex;
+                viewIndex++;
+            }
+        }
     }
 
-    public final boolean a(View view, int index) {
+    public final boolean isViewVisibleInScroll(View view, int index) {
         view.getDrawingRect(rect);
         offsetDescendantRectToMyCoords(view, rect);
         return rect.right + index >= getScrollX() && rect.left - index <= getScrollX() + getWidth();
