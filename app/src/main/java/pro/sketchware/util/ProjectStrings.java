@@ -145,7 +145,7 @@ public final class ProjectStrings {
             if (strings.failed) return;
             boolean changed = false;
             for (ViewBean bean : beans) {
-                if (bean.text == null || bean.id == null || !bean.getClassInfo().a("TextView")) continue;
+                if (bean.text == null || bean.id == null || !bean.getClassInfo().matchesType("TextView")) continue;
                 String text = bean.text.text;
                 if (text != null && !text.trim().isEmpty() && !isReference(text)) {
                     String key = replaceOwned ? ownedKey(bean.id, FIELD_TEXT) : strings.keyFor(ownedKey(bean.id, FIELD_TEXT), text);
