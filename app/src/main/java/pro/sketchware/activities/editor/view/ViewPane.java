@@ -749,7 +749,7 @@ public class ViewPane extends RelativeLayout {
     }
 
     private void applyInjectedAttributes(View view, ViewBean viewBean) {
-        Map<String, String> attrs = pro.sketchware.utility.InjectAttributes.parse(viewBean.inject);
+        Map<String, String> attrs = pro.sketchware.util.InjectAttributes.parse(viewBean.inject);
         String visibility = attrs.get("android:visibility");
         if ("gone".equals(visibility) || "invisible".equals(visibility)) {
             view.setAlpha(viewBean.alpha * 0.35f);
@@ -1366,7 +1366,7 @@ public class ViewPane extends RelativeLayout {
 
     private static Map<String, String> relativeRules(ViewBean bean) {
         Map<String, String> rules = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : pro.sketchware.utility.InjectAttributes.parse(bean.inject).entrySet()) {
+        for (Map.Entry<String, String> entry : pro.sketchware.util.InjectAttributes.parse(bean.inject).entrySet()) {
             addRelativeRule(rules, entry.getKey(), entry.getValue());
         }
         if (bean.parentAttributes != null) {
