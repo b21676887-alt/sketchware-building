@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.activities.editor.view.EditorChildren;
 import pro.sketchware.activities.editor.view.ItemView;
 import pro.sketchware.activities.editor.view.ScrollContainer;
 
@@ -19,137 +20,97 @@ import pro.sketchware.util.ViewUtil;
 
 public class ItemVerticalScrollView extends FrameLayout implements ItemView, ScrollContainer {
 
-    private final Rect tempRect = new Rect();
+    private final Rect g = new Rect();
     private final Rect rect = new Rect();
     private ViewBean viewBean;
     private boolean isSelected = false;
     private boolean isFixed = false;
     private Paint paint;
-    private float lastMotionY = -1.0F;
-    private boolean scrollEnabled = true;
+    private float e = -1.0F;
+    private boolean f = true;
 
     public ItemVerticalScrollView(Context context) {
         super(context);
         initialize(context);
     }
 
-    private int computeScrollDelta(Rect rect) {
-        int childCount = getChildCount();
-        byte defaultDelta = 0;
-        if (childCount == 0) {
+    private int a(Rect rect) {
+        int var2 = getChildCount();
+        byte var3 = 0;
+        if (var2 == 0) {
             return 0;
         } else {
-            int viewHeight = getHeight();
-            int scrollY = getScrollY();
-            int bottomEdge = scrollY + viewHeight;
-            int fadingEdge = getVerticalFadingEdgeLength();
-            int topEdge = scrollY;
+            int var4 = getHeight();
+            int var5 = getScrollY();
+            var2 = var5 + var4;
+            int var6 = getVerticalFadingEdgeLength();
+            int var7 = var5;
             if (rect.top > 0) {
-                topEdge = scrollY + fadingEdge;
+                var7 = var5 + var6;
             }
 
-            int adjustedBottom = bottomEdge;
+            var5 = var2;
             if (rect.bottom < getChildAt(0).getHeight()) {
-                adjustedBottom = bottomEdge - fadingEdge;
+                var5 = var2 - var6;
             }
 
-            int delta;
-            if (rect.bottom > adjustedBottom && rect.top > topEdge) {
-                if (rect.height() > viewHeight) {
-                    delta = rect.top - topEdge;
+            if (rect.bottom > var5 && rect.top > var7) {
+                if (rect.height() > var4) {
+                    var2 = rect.top - var7;
                 } else {
-                    delta = rect.bottom - adjustedBottom;
+                    var2 = rect.bottom - var5;
                 }
 
-                delta = Math.min(delta, getChildAt(0).getBottom() - adjustedBottom);
+                var2 = Math.min(var2, getChildAt(0).getBottom() - var5);
             } else {
-                delta = defaultDelta;
-                if (rect.top < topEdge) {
-                    if (rect.bottom < adjustedBottom) {
-                        if (rect.height() > viewHeight) {
-                            delta = -(adjustedBottom - rect.bottom);
+                var2 = var3;
+                if (rect.top < var7) {
+                    if (rect.bottom < var5) {
+                        if (rect.height() > var4) {
+                            var2 = -(var5 - rect.bottom);
                         } else {
-                            delta = -(topEdge - rect.top);
+                            var2 = -(var7 - rect.top);
                         }
 
-                        delta = Math.max(delta, -getScrollY());
+                        var2 = Math.max(var2, -getScrollY());
                     }
                 }
             }
 
-            return delta;
+            return var2;
         }
     }
 
     @Override
     public void reindexChildren() {
-        int childIdx = 0;
-
-        int nextIndex;
-        for (int itemIndex = 0; childIdx < getChildCount(); itemIndex = nextIndex) {
-            View child = getChildAt(childIdx);
-            nextIndex = itemIndex;
-            if (child instanceof ItemView) {
-                ((ItemView) child).getBean().index = itemIndex;
-                nextIndex = itemIndex + 1;
-            }
-
-            ++childIdx;
-        }
-
+        EditorChildren.reindex(this);
     }
 
-    private void scrollByIfNeeded(int position) {
+    private void a(int position) {
         if (position != 0) {
             scrollBy(0, position);
         }
     }
 
-    private void initialize(Context context) {
+    private void initialize(Context var1) {
         setDrawingCacheEnabled(true);
-        setWillNotDraw(false);
-        setMinimumWidth((int) ViewUtil.dpToPx(context, 32.0F));
-        setMinimumHeight((int) ViewUtil.dpToPx(context, 32.0F));
+        setMinimumWidth((int) ViewUtil.dpToPx(var1, 32.0F));
+        setMinimumHeight((int) ViewUtil.dpToPx(var1, 32.0F));
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setStrokeWidth(ViewUtil.dpToPx(getContext(), 2.0F));
     }
 
-    private boolean isViewVisible(View view, int offset, int viewportHeight) {
-        view.getDrawingRect(tempRect);
-        offsetDescendantRectToMyCoords(view, tempRect);
-        return tempRect.bottom + offset >= getScrollY() && tempRect.top - offset <= getScrollY() + viewportHeight;
+    private boolean a(View view, int var2, int var3) {
+        view.getDrawingRect(g);
+        offsetDescendantRectToMyCoords(view, g);
+        return g.bottom + var2 >= getScrollY() && g.top - var2 <= getScrollY() + var3;
     }
 
     @Override
-    public void addView(View view, int index) {
-        int childCount = getChildCount();
-        if (index > childCount) {
-            super.addView(view);
-        } else {
-            byte defaultGoneIndex = -1;
-            int searchIdx = 0;
+    public void addView(View child, int index) {
+        // index counts editor widgets, not raw children (see EditorChildren).
 
-            int goneChildIndex;
-            while (true) {
-                goneChildIndex = defaultGoneIndex;
-                if (searchIdx >= childCount) {
-                    break;
-                }
-
-                if (getChildAt(searchIdx).getVisibility() == View.GONE) {
-                    goneChildIndex = searchIdx;
-                    break;
-                }
-
-                ++searchIdx;
-            }
-
-            if (goneChildIndex >= 0 && index >= goneChildIndex) {
-                super.addView(view, index + 1);
-            } else {
-                super.addView(view, index);
-            }
-        }
+        super.addView(child, EditorChildren.insertionIndex(this, index));
     }
 
     @Override
@@ -221,47 +182,47 @@ public class ItemVerticalScrollView extends FrameLayout implements ItemView, Scr
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent motionEvent) {
-        if (!scrollEnabled) {
+        if (!f) {
             return false;
         } else if (getChildCount() <= 0) {
             return false;
         } else {
-            View firstChild = getChildAt(0);
-            int action = motionEvent.getAction();
+            View var2 = getChildAt(0);
+            int var3 = motionEvent.getAction();
             float motionEventY = motionEvent.getY();
-            if (action != 0) {
-                if (action != 1) {
-                    if (action == 2) {
-                        if (lastMotionY < 0.0F) {
-                            lastMotionY = motionEventY;
+            if (var3 != 0) {
+                if (var3 != 1) {
+                    if (var3 == 2) {
+                        if (e < 0.0F) {
+                            e = motionEventY;
                         }
 
-                        int scrollDelta = (int) (lastMotionY - motionEventY);
-                        lastMotionY = motionEventY;
-                        if (scrollDelta <= 0) {
+                        var3 = (int) (e - motionEventY);
+                        e = motionEventY;
+                        if (var3 <= 0) {
                             if (getScrollY() <= 0) {
-                                scrollDelta = 0;
+                                var3 = 0;
                             }
 
-                            scrollDelta = Math.max(-getScrollY(), scrollDelta);
+                            var3 = Math.max(-getScrollY(), var3);
                         } else {
-                            int maxScroll = firstChild.getBottom() - getScrollY() - getHeight() + getPaddingRight();
-                            if (maxScroll > 0) {
-                                scrollDelta = Math.min(maxScroll, scrollDelta);
+                            int var5 = var2.getBottom() - getScrollY() - getHeight() + getPaddingRight();
+                            if (var5 > 0) {
+                                var3 = Math.min(var5, var3);
                             } else {
-                                scrollDelta = 0;
+                                var3 = 0;
                             }
                         }
 
-                        if (scrollDelta != 0) {
-                            scrollBy(0, scrollDelta);
+                        if (var3 != 0) {
+                            scrollBy(0, var3);
                         }
                     }
                 } else {
-                    lastMotionY = -1.0F;
+                    e = -1.0F;
                 }
             } else {
-                lastMotionY = motionEventY;
+                e = motionEventY;
             }
 
             return false;
@@ -274,11 +235,11 @@ public class ItemVerticalScrollView extends FrameLayout implements ItemView, Scr
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             if (getChildCount() > 0) {
                 View child = getChildAt(0);
-                ViewGroup.LayoutParams childParams = child.getLayoutParams();
+                ViewGroup.LayoutParams var4 = child.getLayoutParams();
                 heightMeasureSpec = getPaddingLeft();
                 int measuringSize = getMeasuredHeight() - (getPaddingTop() + getPaddingBottom());
                 if (child.getMeasuredHeight() < measuringSize) {
-                    child.measure(FrameLayout.getChildMeasureSpec(widthMeasureSpec, heightMeasureSpec + getPaddingRight(), childParams.width), MeasureSpec.makeMeasureSpec(measuringSize, MeasureSpec.EXACTLY));
+                    child.measure(FrameLayout.getChildMeasureSpec(widthMeasureSpec, heightMeasureSpec + getPaddingRight(), var4.width), MeasureSpec.makeMeasureSpec(measuringSize, MeasureSpec.EXACTLY));
                 }
             }
         }
@@ -288,10 +249,10 @@ public class ItemVerticalScrollView extends FrameLayout implements ItemView, Scr
     public void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         View focusedView = findFocus();
-        if (focusedView != null && this != focusedView && isViewVisible(focusedView, 0, oldHeight)) {
-            focusedView.getDrawingRect(tempRect);
-            offsetDescendantRectToMyCoords(focusedView, tempRect);
-            scrollByIfNeeded(computeScrollDelta(tempRect));
+        if (focusedView != null && this != focusedView && a(focusedView, 0, oldHeight)) {
+            focusedView.getDrawingRect(g);
+            offsetDescendantRectToMyCoords(focusedView, g);
+            a(a(g));
         }
     }
 
@@ -325,6 +286,6 @@ public class ItemVerticalScrollView extends FrameLayout implements ItemView, Scr
     }
 
     public void setScrollEnabled(boolean isScrollEnabled) {
-        scrollEnabled = isScrollEnabled;
+        f = isScrollEnabled;
     }
 }

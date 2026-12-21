@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.activities.editor.view.ItemView;
+import pro.sketchware.activities.editor.view.EditorChildren;
 import pro.sketchware.activities.editor.view.ScrollContainer;
 import com.google.android.material.card.MaterialCardView;
 
@@ -30,35 +31,21 @@ public class ItemCardView extends MaterialCardView implements ItemView, ScrollCo
 
     @Override
     public void reindexChildren() {
-        int count = getChildCount();
-        for (int i = 0; i < count; i++) {
-            View child = getChildAt(i);
-            if (child instanceof ItemView) {
-                ((ItemView) child).getBean().index = i;
-            }
-        }
+        EditorChildren.reindex(this);
     }
 
     private void initialize(Context context) {
         setDrawingCacheEnabled(true);
-        setWillNotDraw(false);
         setMinimumWidth((int) ViewUtil.dpToPx(context, 32.0f));
         setMinimumHeight((int) ViewUtil.dpToPx(context, 32.0f));
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     }
 
     @Override
-    public void addView(View child, int i) {
-        int childCount = getChildCount();
-        if (i > childCount) {
-            addView(child);
-            return;
-        }
-        int index = 0;
-        while (index < childCount && getChildAt(index).getVisibility() != View.GONE) {
-            index++;
-        }
-        super.addView(child, i);
+    public void addView(View child, int index) {
+        // index counts editor widgets, not raw children (see EditorChildren).
+
+        super.addView(child, EditorChildren.insertionIndex(this, index));
     }
 
     @Override

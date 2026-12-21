@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.activities.editor.view.EditorChildren;
 import pro.sketchware.activities.editor.view.ItemView;
 import pro.sketchware.activities.editor.view.ScrollContainer;
 
@@ -30,26 +31,12 @@ public class ItemLinearLayout extends LinearLayout implements ItemView, ScrollCo
 
     @Override
     public void reindexChildren() {
-        int childIdx = 0;
-
-        int nextIndex;
-        for (int i = 0; childIdx < getChildCount(); i = nextIndex) {
-            View child = getChildAt(childIdx);
-            nextIndex = i;
-            if (child instanceof ItemView) {
-                ((ItemView) child).getBean().index = i;
-                nextIndex = i + 1;
-            }
-
-            ++childIdx;
-        }
-
+        EditorChildren.reindex(this);
     }
 
     private void initialize(Context context) {
         setOrientation(LinearLayout.HORIZONTAL);
         setDrawingCacheEnabled(true);
-        setWillNotDraw(false);
         setMinimumWidth((int) ViewUtil.dpToPx(context, 32.0F));
         setMinimumHeight((int) ViewUtil.dpToPx(context, 32.0F));
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -59,34 +46,9 @@ public class ItemLinearLayout extends LinearLayout implements ItemView, ScrollCo
 
     @Override
     public void addView(View child, int index) {
-        int childCount = getChildCount();
-        if (index > childCount) {
-            super.addView(child);
-        } else {
-            byte defaultGoneIndex = -1;
-            int searchIdx = 0;
+        // index counts editor widgets, not raw children (see EditorChildren).
 
-            int goneChildIndex;
-            while (true) {
-                goneChildIndex = defaultGoneIndex;
-                if (searchIdx >= childCount) {
-                    break;
-                }
-
-                if (getChildAt(searchIdx).getVisibility() == View.GONE) {
-                    goneChildIndex = searchIdx;
-                    break;
-                }
-
-                ++searchIdx;
-            }
-
-            if (goneChildIndex >= 0 && index >= goneChildIndex) {
-                super.addView(child, index + 1);
-            } else {
-                super.addView(child, index);
-            }
-        }
+        super.addView(child, EditorChildren.insertionIndex(this, index));
     }
 
     @Override

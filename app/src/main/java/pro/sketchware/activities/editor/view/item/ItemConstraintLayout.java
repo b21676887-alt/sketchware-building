@@ -106,10 +106,9 @@ public class ItemConstraintLayout extends ConstraintLayout implements ItemView, 
         }
     }
 
-    
     @Override
     public void setPadding(int left, int top, int right, int bottom) {
-        super.setPadding((int) ViewUtil.dpToPx(getContext(), (float) left), (int) ViewUtil.dpToPx(getContext(), (float) top), (int) ViewUtil.dpToPx(getContext(), (float) right), (int) ViewUtil.dpToPx(getContext(), (float) bottom));
+        super.setPadding((int) ViewUtil.dpToPx(getContext(), (float) left), (int) ViewUtil.dpToPx(getContext(), (float) top),
+                (int) ViewUtil.dpToPx(getContext(), (float) right), (int) ViewUtil.dpToPx(getContext(), (float) bottom));
     }
-    
 }
