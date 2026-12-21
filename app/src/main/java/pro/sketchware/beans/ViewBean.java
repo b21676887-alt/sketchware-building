@@ -341,6 +341,12 @@ public class ViewBean extends ReflectiveToString implements Parcelable {
     public void clearClassInfo() {
         classInfo = null;
     }
+    
+    public boolean isInclude() {
+    return type == ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE
+            || (convert != null && convert.trim().equalsIgnoreCase("include"));
+    }
+
 
     @Override
     @NonNull

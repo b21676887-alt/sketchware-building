@@ -85,7 +85,7 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         label.setText(R.string.design_property_recent_message_nodata);
         addView(label);
     }
-    
+
     private String getInjectedAttr(ViewBean bean, String attrName) {
         LinkedHashMap<String, String> attributes = parseInjectString(bean.inject);
         String value = attributes.get(attrName);
@@ -103,16 +103,16 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
                 .map(entry -> entry.getKey() + "=\"" + entry.getValue() + "\"")
                 .collect(Collectors.joining("\n"));
     }
-    
+
     private LinkedHashMap<String, String> parseInjectString(String inject) {
         LinkedHashMap<String, String> attributes = new LinkedHashMap<>();
         if (inject == null || inject.trim().isEmpty()) return attributes;
-    
+
         try {
             XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
             XmlPullParser parser = factory.newPullParser();
             parser.setInput(new StringReader("<tag " + inject + "></tag>"));
-    
+
             int eventType = parser.getEventType();
             while (eventType != XmlPullParser.END_DOCUMENT) {
                 if (eventType == XmlPullParser.START_TAG) {
@@ -124,7 +124,7 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
             }
         } catch (XmlPullParserException | IOException | RuntimeException ignored) {
         }
-    
+
         return attributes;
     }
 
@@ -307,9 +307,34 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
             addLayoutProperties(bean);
             addTextProperties(bean);
             addImageAndTransformProperties(bean);
+            addDynamicAttributeProperties(bean);
             if (getOrientation() == LinearLayout.HORIZONTAL) {
                 addSimpleInputProperty("property_id", bean.id);
             }
+        }
+    }
+
+    private void addDynamicAttributeProperties(ViewBean bean) {
+        List<WidgetAttributes.Spec> specs = WidgetAttributes.forBean(bean);
+        if (specs.isEmpty()) return;
+
+        String currentGroup = null;
+        for (WidgetAttributes.Spec spec : specs) {
+            if (getOrientation() == LinearLayout.VERTICAL && !spec.group.equals(currentGroup)) {
+                currentGroup = spec.group;
+                addSubheader(currentGroup);
+            }
+            String cacheKey = spec.key();
+            PropertyAttributeItem item = propertyViewCache.get(cacheKey) instanceof PropertyAttributeItem c ? c : null;
+            if (item == null) {
+                item = new PropertyAttributeItem(getContext());
+                item.setOrientationItem(getOrientation());
+                item.setOnPropertyValueChangeListener(this);
+                propertyViewCache.put(cacheKey, item);
+            }
+            item.setSpec(spec, sc_id);
+            item.setBean(bean);
+            addView(item);
         }
     }
 
@@ -479,7 +504,8 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
         ClassInfo parentClassInfo = bean.getParentClassInfo();
         addPropertyForBean(bean, "property_layout_width");
         addPropertyForBean(bean, "property_layout_height");
-        if (bean.parentType == ViewBean.VIEW_TYPE_LAYOUT_RELATIVE) {
+        if (bean.parentType == ViewBean.VIEW_TYPE_LAYOUT_RELATIVE
+                || bean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT) {
             addPropertyForBean(bean, "property_parent_attr");
         }
         addPropertyForBean(bean, "property_padding");
@@ -889,6 +915,10 @@ public class ViewPropertyItems extends LinearLayout implements PropertyChangedCa
             } else if (view instanceof PropertyAttributesItem item) {
                 if (item.getKey().equals("property_parent_attr")) {
                     bean.parentAttributes = item.getValue();
+                }
+            } else if (view instanceof PropertyAttributeItem attrItem) {
+                if (attrItem.isDirty()) {
+                    attrItem.applyTo(bean);
                 }
             }
         }

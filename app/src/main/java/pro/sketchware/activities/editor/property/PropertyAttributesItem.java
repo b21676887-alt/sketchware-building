@@ -18,7 +18,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import pro.sketchware.beans.ViewBean;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -26,15 +25,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-import pro.sketchware.core.callback.PropertyChangedCallback;
-import pro.sketchware.util.UIHelper;
-import pro.sketchware.util.ViewUtil;
-import pro.sketchware.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.beans.ViewBean;
+import pro.sketchware.beans.ViewBeans;
+import pro.sketchware.core.callback.PropertyChangedCallback;
 import pro.sketchware.databinding.PropertyInputItemBinding;
 import pro.sketchware.databinding.PropertyPopupParentAttrBinding;
 import pro.sketchware.databinding.PropertySwitchItemSinglelineBinding;
+import pro.sketchware.util.Helper;
 import pro.sketchware.util.SketchwareUtil;
+import pro.sketchware.util.UIHelper;
+import pro.sketchware.util.ViewUtil;
 import pro.sketchware.util.relativelayout.CircularDependencyDetector;
 import pro.sketchware.util.relativelayout.RelativeLayoutAttributes;
 
@@ -59,6 +60,38 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
 
             "android:layout_alignBaseline"
     };
+
+    private static final List<String> CONSTRAINT_ID_ATTRIBUTES = List.of(
+            "app:layout_constraintStart_toStartOf",
+            "app:layout_constraintStart_toEndOf",
+            "app:layout_constraintEnd_toStartOf",
+            "app:layout_constraintEnd_toEndOf",
+            "app:layout_constraintTop_toTopOf",
+            "app:layout_constraintTop_toBottomOf",
+            "app:layout_constraintBottom_toTopOf",
+            "app:layout_constraintBottom_toBottomOf",
+            "app:layout_constraintBaseline_toBaselineOf"
+    );
+
+    private static final String[] PARENT_CONSTRAINT = {
+            "app:layout_constraintStart_toStartOf",
+            "app:layout_constraintStart_toEndOf",
+            "app:layout_constraintEnd_toStartOf",
+            "app:layout_constraintEnd_toEndOf",
+            "app:layout_constraintTop_toTopOf",
+            "app:layout_constraintTop_toBottomOf",
+            "app:layout_constraintBottom_toTopOf",
+            "app:layout_constraintBottom_toBottomOf",
+            "app:layout_constraintBaseline_toBaselineOf",
+            "app:layout_constraintHorizontal_bias",
+            "app:layout_constraintVertical_bias",
+            "app:layout_constraintDimensionRatio",
+            "app:layout_constraintHorizontal_chainStyle",
+            "app:layout_constraintVertical_chainStyle",
+            "app:layout_constraintWidth_percent",
+            "app:layout_constraintHeight_percent"
+    };
+
     public static List<String> RELATIVE_IDS = RelativeLayoutAttributes.RELATIVE_ID_ATTRIBUTES;
 
     private final ArrayList<ViewBean> beans = new ArrayList<>();
@@ -85,10 +118,6 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
         imgLeftIcon = findViewById(R.id.img_left_icon);
         propertyItem = findViewById(R.id.property_item);
         propertyMenuItem = findViewById(R.id.property_menu_item);
-//        if (z) {
-//            propertyMenuItem.setOnClickListener(this);
-//            propertyMenuItem.setSoundEffectsEnabled(true);
-//        }
     }
 
     public String getKey() {
@@ -131,6 +160,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
     }
 
     public void setBeans(ArrayList<ViewBean> beans) {
+        this.beans.clear();
         this.beans.addAll(beans);
     }
 
@@ -147,7 +177,15 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
     }
 
     public void setValue(HashMap<String, String> value) {
-        this.value = new HashMap<>(value);
+        this.value = value != null ? new HashMap<>(value) : new HashMap<>();
+    }
+
+    private boolean isConstraintParent() {
+        return bean != null && bean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
+    }
+
+    private boolean isIdAttribute(String attr) {
+        return RELATIVE_IDS.contains(attr) || CONSTRAINT_ID_ATTRIBUTES.contains(attr);
     }
 
     @Override
@@ -161,7 +199,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
         dialog.setContentView(binding.getRoot());
         dialog.show();
 
-        binding.viewId.setText(bean.id);
+        binding.viewId.setText(bean != null ? bean.id : "");
 
         var adapter = new AttributesAdapter();
         binding.recyclerView.setAdapter(adapter);
@@ -171,8 +209,9 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
         adapter.submitList(keys);
 
         binding.add.setOnClickListener(v -> {
+            String[] candidates = isConstraintParent() ? PARENT_CONSTRAINT : PARENT_RELATIVE;
             List<String> list = new ArrayList<>();
-            for (String attr : PARENT_RELATIVE) {
+            for (String attr : candidates) {
                 if (!value.containsKey(attr)) {
                     list.add(attr);
                 }
@@ -182,24 +221,34 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
                     .setAdapter(
                             new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, list), (d, w) -> {
                                 var attr = list.get(w);
-                                if (RELATIVE_IDS.contains(attr)) {
+                                if (isIdAttribute(attr)) {
+                                    List<String> targetIds = new ArrayList<>(ids);
+                                    if (isConstraintParent()) {
+                                        targetIds.add(0, "parent");
+                                    }
                                     new MaterialAlertDialogBuilder(getContext())
                                             .setTitle(R.string.dialog_title_choose_id)
-                                            .setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, ids), (d2, w2) -> {
-                                                var id = ids.get(w2);
-                                                if (new CircularDependencyDetector(beans, bean).isLegalAttribute(id, attr)) {
-                                                    value.put(attr, id);
-                                                    if (valueChangeListener != null)
-                                                        valueChangeListener.onPropertyChanged(key, value);
-                                                    adapter.submitList(new ArrayList<>(value.keySet()));
-                                                } else {
+                                            .setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, targetIds), (d2, w2) -> {
+                                                var id = targetIds.get(w2);
+                                                if (!isConstraintParent()
+                                                        && !new CircularDependencyDetector(beans, bean).isLegalAttribute(id, attr)) {
                                                     SketchwareUtil.toastError(Helper.getResString(R.string.error_circular_rel_layout));
+                                                    return;
                                                 }
+                                                value.put(attr, id);
+                                                if (valueChangeListener != null)
+                                                    valueChangeListener.onPropertyChanged(key, value);
+                                                adapter.submitList(new ArrayList<>(value.keySet()));
                                             })
                                             .setNegativeButton(R.string.common_word_cancel, (d2, which) -> d.dismiss())
                                             .show();
                                 } else {
-                                    value.put(attr, "false");
+                                    String defaultVal = attr.contains("bias") ? "0.5"
+                                            : attr.contains("percent") ? "0.5"
+                                            : attr.contains("chainStyle") ? "spread"
+                                            : attr.contains("Ratio") ? "16:9"
+                                            : "false";
+                                    value.put(attr, defaultVal);
                                     if (valueChangeListener != null)
                                         valueChangeListener.onPropertyChanged(key, value);
                                     adapter.submitList(new ArrayList<>(value.keySet()));
@@ -230,11 +279,7 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
 
         @Override
         public int getItemViewType(int position) {
-            if (RELATIVE_IDS.contains(getItem(position))) {
-                return 1;
-            } else {
-                return 0;
-            }
+            return isIdAttribute(getItem(position)) ? 1 : 0;
         }
 
         @NonNull
@@ -266,19 +311,23 @@ public class PropertyAttributesItem extends LinearLayout implements View.OnClick
             }
 
             void bind(String attr) {
+                String current = value.get(attr);
                 binding.tvName.setText(attr);
-                binding.tvValue.setText("@id/" + value.get(attr));
+                binding.tvValue.setText("parent".equals(current) ? "parent" : "@id/" + current);
                 binding.imgLeftIcon.setImageResource(R.drawable.ic_mtrl_code);
                 binding.getRoot().findViewById(R.id.property_menu_item).setVisibility(View.GONE);
                 itemView.setOnClickListener(v -> {
                     var filteredIds = new ArrayList<>(ids);
-                    filteredIds.remove(value.get(attr));
+                    if (isConstraintParent()) {
+                        filteredIds.add(0, "parent");
+                    }
+                    filteredIds.remove(current);
                     new MaterialAlertDialogBuilder(getContext())
                             .setTitle(R.string.dialog_title_choose_id)
                             .setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, filteredIds), (d, w) -> {
                                 var id = filteredIds.get(w);
                                 value.put(attr, id);
-                                binding.tvValue.setText("@id/" + id);
+                                binding.tvValue.setText("parent".equals(id) ? "parent" : "@id/" + id);
                                 if (valueChangeListener != null)
                                     valueChangeListener.onPropertyChanged(key, value);
                             })

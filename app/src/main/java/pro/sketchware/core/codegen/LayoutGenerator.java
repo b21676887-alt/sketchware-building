@@ -404,20 +404,26 @@ public class LayoutGenerator {
     }
 
     private void writeWidget(XmlBuilder xmlTag, ViewBean viewBean) {
-        String convert = viewBean.convert;
+        String convert = viewBean.convert != null ? viewBean.convert : "";
         var injectHandler = new InjectAttributeHandler(viewBean);
         Set<String> toNotAdd = readAttributesToReplace(viewBean);
         int type = viewBean.type;
+        boolean isInclude = viewBean.isInclude() || "include".equalsIgnoreCase(convert);
 
-        String xmlRootElement = convert.isEmpty()
-                ? (type == ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW
-                        ? "com.google.android.material.card.MaterialCardView"
-                        : viewBean.getClassInfo().getClassName())
-                : convert.replace(" ", "");
+        String xmlRootElement = isInclude
+                ? "include"
+                : (convert.isEmpty()
+                        ? (type == ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW
+                                ? "com.google.android.material.card.MaterialCardView"
+                                : viewBean.getClassInfo().getClassName())
+                        : convert.replace(" ", ""));
         XmlBuilder widgetTag = new XmlBuilder(xmlRootElement);
-        if (convert.equals("include")) {
+        if (isInclude) {
             if (!toNotAdd.contains("layout") && !injectHandler.contains("layout")) {
-                widgetTag.addAttribute("", "layout", "@layout/" + viewBean.id);
+                String targetLayout = (viewBean.customView != null && !viewBean.customView.isEmpty() && !"none".equalsIgnoreCase(viewBean.customView))
+                        ? (viewBean.customView.startsWith("@layout/") ? viewBean.customView : "@layout/" + viewBean.customView)
+                        : "@layout/" + viewBean.id;
+                widgetTag.addAttribute("", "layout", targetLayout);
             }
         } else {
             if (!toNotAdd.contains("android:id")) {
@@ -560,7 +566,7 @@ public class LayoutGenerator {
         }
         addCommonAttributes(widgetTag, viewBean);
         int parentViewType = viewBean.parentType;
-        if (!viewBean.convert.equals("include")) {
+        if (!isInclude) {
             if (parentViewType == ViewBean.VIEW_TYPE_LAYOUT_LINEAR) {
                 writeLayoutGravity(widgetTag, viewBean);
                 int weight = viewBean.layout.weight;
@@ -578,14 +584,21 @@ public class LayoutGenerator {
                 }
             }
         }
-        if (!viewBean.inject.isEmpty()) {
-            widgetTag.addAttributeValue(viewBean.inject.replace(" ", ""));
+        if (viewBean.inject != null && !viewBean.inject.trim().isEmpty()) {
+            widgetTag.addAttributeValue(viewBean.inject.trim());
         }
 
-        if (!viewBean.parentAttributes.isEmpty()) {
+        if (viewBean.parentAttributes != null && !viewBean.parentAttributes.isEmpty()) {
             viewBean.parentAttributes.forEach((key, value) -> {
-                String[] parts = key.split(":");
-                widgetTag.addAttribute(parts[0], parts[1], RELATIVE_ID_ATTRIBUTES.contains(key) ? "@id/" + value : value);
+                if (key == null || value == null) return;
+                int colon = key.indexOf(':');
+                String ns = colon > 0 ? key.substring(0, colon) : "";
+                String attr = colon > 0 ? key.substring(colon + 1) : key;
+                boolean isIdRef = RELATIVE_ID_ATTRIBUTES.contains(key) || attr.contains("_to");
+                String formatted = (isIdRef && !"parent".equals(value) && !value.startsWith("@"))
+                        ? "@id/" + value
+                        : value;
+                widgetTag.addAttribute(ns, attr, formatted);
             });
         }
 
@@ -645,8 +658,8 @@ public class LayoutGenerator {
             aci.inject(floatingActionButtonTag, "FloatingActionButton");
         }
         addCommonAttributes(floatingActionButtonTag, viewBean);
-        if (!viewBean.inject.isEmpty()) {
-            floatingActionButtonTag.addAttributeValue(viewBean.inject.replace(" ", ""));
+        if (viewBean.inject != null && !viewBean.inject.trim().isEmpty()) {
+            floatingActionButtonTag.addAttributeValue(viewBean.inject.trim());
         }
         xmlTag.addChildNode(floatingActionButtonTag);
     }
