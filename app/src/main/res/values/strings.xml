@@ -4636,4 +4636,5 @@ Do you want to continue?</string>
     <string name="event_widget_missing">Widget not found in this layout</string>
     <string name="design_relations_relative_one_anchor">In a RelativeLayout two anchors on the same axis stretch the widget between them, so the opposite anchor was released. To center a widget between two others, use a ConstraintLayout.</string>
     <string name="design_relations_blueprint">Blueprint</string>
+    <string name="design_relations_select_child">Select a widget inside a RelativeLayout or ConstraintLayout first.</string>
 </resources>

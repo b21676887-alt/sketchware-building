@@ -3837,5 +3837,6 @@
     <string name="event_widget_missing">لم يتم العثور على الأداة في هذا التصميمt</string>
     <string name="design_relations_relative_one_anchor">في تخطيط RelativeLayout، يؤدي وجود نقطتي ارتكاز على نفس المحور إلى تمديد عنصر واجهة المستخدم بينهما، مما يؤدي إلى تحرير نقطة الارتكاز المقابلة. لتوسيط عنصر واجهة مستخدم بين عنصرين آخرين، استخدم تخطيط ConstraintLayout.</string>
     <string name="design_relations_blueprint">مخطط</string>
+    <string name="design_relations_select_child">حدد عنصر واجهة مستخدم داخل RelativeLayout أو ConstraintLayout أولاً.</string>
 
 </resources>

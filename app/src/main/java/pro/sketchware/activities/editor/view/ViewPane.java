@@ -410,7 +410,7 @@ public class ViewPane extends RelativeLayout {
                  ViewBeans.VIEW_TYPE_LAYOUT_SWIPEREFRESHLAYOUT,
                  ViewBeans.VIEW_TYPE_LAYOUT_RADIOGROUP -> new ItemLinearLayout(context);
             case ViewBean.VIEW_TYPE_LAYOUT_RELATIVE -> new ItemRelativeLayout(context);
-            case ViewBean.VIEW_TYPE_LAYOUT_CARDVIEW -> new ItemCardView(context);
+            case ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW -> new ItemCardView(context);
             case ViewBean.VIEW_TYPE_LAYOUT_HSCROLLVIEW -> new ItemHorizontalScrollView(context);
             case ViewBean.VIEW_TYPE_WIDGET_BUTTON -> new ItemButton(context);
             case ViewBean.VIEW_TYPE_WIDGET_TEXTVIEW -> new ItemTextView(context);
@@ -427,14 +427,14 @@ public class ViewPane extends RelativeLayout {
             case ViewBean.VIEW_TYPE_WIDGET_CALENDARVIEW -> new ItemCalendarView(context);
             case ViewBean.VIEW_TYPE_WIDGET_ADVIEW -> new ItemAdView(context);
             case ViewBean.VIEW_TYPE_WIDGET_MAPVIEW -> new ItemMapView(context);
-            case ViewBean.VIEW_TYPE_WIDGET_RADIOBUTTON -> new ItemRadioButton(context);
-            case ViewBean.VIEW_TYPE_WIDGET_RATINGBAR -> new ItemRatingBar(context);
-            case ViewBean.VIEW_TYPE_WIDGET_VIDEOVIEW -> new ItemVideoView(context);
-            case ViewBean.VIEW_TYPE_WIDGET_SEARCHVIEW -> new ItemSearchView(context);
-            case ViewBean.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW -> new ItemAutoCompleteTextView(context);
-            case ViewBean.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW -> new ItemMultiAutoCompleteTextView(context);
-            case ViewBean.VIEW_TYPE_WIDGET_GRIDVIEW -> new ItemGridView(context);
-            case ViewBean.VIEW_TYPE_WIDGET_ANALOGCLOCK -> new ItemAnalogClock(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_RADIOBUTTON -> new ItemRadioButton(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_RATINGBAR -> new ItemRatingBar(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_VIDEOVIEW -> new ItemVideoView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_SEARCHVIEW -> new ItemSearchView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW -> new ItemAutoCompleteTextView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW -> new ItemMultiAutoCompleteTextView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_GRIDVIEW -> new ItemGridView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_ANALOGCLOCK -> new ItemAnalogClock(context);
             case ViewBean.VIEW_TYPE_WIDGET_DATEPICKER -> new ItemDatePicker(context);
             case ViewBean.VIEW_TYPE_WIDGET_TIMEPICKER -> new ItemTimePicker(context);
             case ViewBean.VIEW_TYPE_WIDGET_DIGITALCLOCK -> new ItemDigitalClock(context);
