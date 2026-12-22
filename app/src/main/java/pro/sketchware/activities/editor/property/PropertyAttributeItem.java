@@ -13,7 +13,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
-
+import android.widget.EditText;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -276,7 +276,7 @@ public class PropertyAttributeItem extends RelativeLayout implements View.OnClic
     private void showInput() {
         View root = LayoutInflater.from(getContext()).inflate(R.layout.property_popup_input_text, null, false);
         TextInputLayout layout = root.findViewById(R.id.ti_input);
-        TextInputEditText input = root.findViewById(R.id.ed_input);
+EditText input = root.findViewById(R.id.ed_input);
         View autoLayout = root.findViewById(R.id.ti_auto_complete_input);
         if (autoLayout != null) autoLayout.setVisibility(GONE);
 
