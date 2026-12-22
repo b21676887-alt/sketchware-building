@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import pro.sketchware.util.Helper;
+import pro.sketchware.util.IncludedViews;
 
 import pro.sketchware.beans.ProjectFileBean;
 import pro.sketchware.beans.ViewBean;
@@ -124,18 +125,23 @@ public class ViewFilesFragment extends BaseFragment {
         if (position < 0 || position >= activitiesFiles.size()) return;
         ProjectFileBean projectFileBean = activitiesFiles.get(position);
 
-        ArrayList<ViewBean> fileViewBeans = ProjectDataManager.getProjectDataManager(sc_id).getViews(projectFileBean.getXmlName());
-        for (int i = fileViewBeans.size() - 1; i >= 0; --i) {
-            ProjectDataManager.getProjectDataManager(sc_id).removeView(projectFileBean, fileViewBeans.get(i));
+        ProjectDataStore dataStore = ProjectDataManager.getProjectDataManager(sc_id);
+        ArrayList<ViewBean> fileViewBeans = dataStore.getViews(projectFileBean.getXmlName());
+        if (fileViewBeans != null) {
+            IncludedViews.forgetLogicReachedThrough(dataStore, sc_id,
+                    projectFileBean.getXmlName(), new ArrayList<>(fileViewBeans));
+            for (int i = fileViewBeans.size() - 1; i >= 0; --i) {
+                dataStore.removeView(projectFileBean, fileViewBeans.get(i));
+            }
         }
 
         ArrayList<ViewBean> presetViews = getPresetViews(presetFile.presetName);
         for (ViewBean viewBean : ProjectDataStore.getSortedRootViews(presetViews)) {
             viewBean.id = generateWidgetId(viewBean.type, projectFileBean.getXmlName());
-            ProjectDataManager.getProjectDataManager(sc_id).addView(projectFileBean.getXmlName(), viewBean);
+            dataStore.addView(projectFileBean.getXmlName(), viewBean);
             if (viewBean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON
                     && projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                ProjectDataManager.getProjectDataManager(sc_id).addEvent(projectFileBean.getJavaName(),
+                dataStore.addEvent(projectFileBean.getJavaName(),
                         EventBean.EVENT_TYPE_VIEW, viewBean.type, viewBean.id, "onClick");
             }
         }

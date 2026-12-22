@@ -48,10 +48,10 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -115,6 +115,8 @@ import pro.sketchware.beans.ProjectResourceBean;
 import pro.sketchware.beans.ViewBean;
 import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.core.project.ClassInfo;
+import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectListManager;
 import pro.sketchware.core.project.ResourceManager;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -125,6 +127,7 @@ import pro.sketchware.graphics.VectorDrawableLoader;
 import pro.sketchware.tools.InjectRootLayoutManager;
 import pro.sketchware.util.FilePathUtil;
 import pro.sketchware.util.FileUtil;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.InjectAttributeHandler;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.MapValueHelper;
@@ -132,6 +135,7 @@ import pro.sketchware.util.ProjectFile;
 import pro.sketchware.util.PropertiesUtil;
 import pro.sketchware.util.SvgUtils;
 import pro.sketchware.util.ThemeUtils;
+import pro.sketchware.util.ViewHierarchy;
 import pro.sketchware.util.ViewUtil;
 import pro.sketchware.util.library.Material3LibraryManager;
 
@@ -156,6 +160,8 @@ public class ViewPane extends RelativeLayout {
     private String xmlStringCacheScId = null;
     private HashMap<String, String> importedFontPathCache = null;
     private String importedFontPathCacheScId = null;
+    private String screenXml;
+    private List<String> includeChain = Collections.emptyList();
 
     private LayoutRelationsOverlay relationsOverlay;
     private Point dropPoint;
@@ -465,12 +471,51 @@ public class ViewPane extends RelativeLayout {
         return item;
     }
 
+    private void updateIncludePreview(ItemInclude include, ViewBean viewBean) {
+        String layout = IncludedViews.includedLayout(viewBean);
+        if (layout.equals(include.getPreviewLayout())) return;
+        if (layout.isEmpty() || sc_id == null || resourcesManager == null) {
+            include.setPreview(null, layout, null);
+            return;
+        }
+        String xml = layout + ".xml";
+        if (xml.equals(screenXml) || includeChain.contains(xml)) {
+            include.setPreview(null, layout, "@layout/" + layout + " includes itself");
+        } else if (!IncludedViews.layouts(sc_id).contains(xml)) {
+            include.setPreview(null, layout, "@layout/" + layout + " doesn't exist");
+        } else {
+            include.setPreview(buildIncludedLayout(xml), layout, null);
+        }
+    }
+
+    private View buildIncludedLayout(String xml) {
+        ViewPane pane = new ViewPane(getContext());
+        pane.sc_id = sc_id;
+        pane.context = context;
+        pane.svgUtils = svgUtils;
+        pane.colorResourceResolver = colorResourceResolver;
+        pane.material3LibraryManager = material3LibraryManager;
+        pane.resourcesManager = resourcesManager;
+        List<String> chain = new ArrayList<>(includeChain);
+        if (screenXml != null) chain.add(screenXml);
+        pane.includeChain = chain;
+        pane.updateRootLayout(sc_id, xml);
+        ProjectDataStore dataStore = ProjectDataManager.getProjectDataManager(sc_id);
+        for (ViewBean bean : ViewHierarchy.sorted(dataStore.getViews(xml))) {
+            pane.addViewAndUpdateIndex(pane.createItemView(bean.clone()));
+        }
+        View root = pane.getRootLayout();
+        pane.removeView(root);
+        return root;
+    }
+
     private View getUnknownItemView(ViewBean bean) {
         LogUtil.w(TAG, "Unknown widget type " + bean.type + " for view '" + bean.id + "'; showing as LinearLayout placeholder");
         return new ItemLinearLayout(context);
     }
 
     public void updateRootLayout(String sc_id, String fileName) {
+        screenXml = fileName;
         InjectRootLayoutManager manager = new InjectRootLayoutManager(sc_id);
         var currentBean = manager.toBean(fileName);
         View rootView = createItemView(currentBean);
@@ -491,6 +536,7 @@ public class ViewPane extends RelativeLayout {
     private void updateItemView(View view, ViewBean viewBean) {
         if (viewBean.image == null) viewBean.image = new ImageBean();
         if (viewBean.image.resName == null || viewBean.image.resName.isEmpty()) viewBean.image.resName = "default_image";
+        if (view instanceof ItemInclude include) updateIncludePreview(include, viewBean);
         var injectHandler = new InjectAttributeHandler(viewBean);
         if (viewBean.id != null && !viewBean.id.isEmpty() && viewBean.id.charAt(0) == '_') {
             LayoutParams layoutParams = new LayoutParams(
@@ -914,9 +960,9 @@ public class ViewPane extends RelativeLayout {
         } else if (view instanceof ItemRelativeLayout) {
             viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_RELATIVE;
         } else if (view instanceof ItemConstraintLayout) {
-            viewBean.parentType = ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
+            viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
         } else if (view instanceof ItemFrameLayout) {
-            viewBean.parentType = ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT;
+            viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_FRAMELAYOUT;
         }
         prepareRelationsForDrop(viewBean);
         if (view instanceof ItemRelativeLayout || view instanceof ItemConstraintLayout || view instanceof ItemFrameLayout) {
@@ -1207,7 +1253,7 @@ public class ViewPane extends RelativeLayout {
             case ViewBean.VIEW_TYPE_LAYOUT_LINEAR, ViewBeans.VIEW_TYPE_LAYOUT_RADIOGROUP,
                  ViewBeans.VIEW_TYPE_LAYOUT_TEXTINPUTLAYOUT -> Container.LINEAR;
             case ViewBean.VIEW_TYPE_LAYOUT_RELATIVE -> Container.RELATIVE;
-            case ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT -> Container.CONSTRAINT;
+            case ViewBean.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT -> Container.CONSTRAINT;
             default -> Container.FRAME;
         };
     }

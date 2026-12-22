@@ -68,11 +68,14 @@ import pro.sketchware.core.project.ViewHistoryManager;
 import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.util.DeviceUtil;
 import pro.sketchware.util.Helper;
+import pro.sketchware.util.IncludedViews;
+import pro.sketchware.util.InjectAttributes;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.ProjectFile;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
+import pro.sketchware.util.ViewHierarchy;
 import pro.sketchware.util.ViewUtil;
 import pro.sketchware.util.io.EncryptedFileUtil;
 import pro.sketchware.util.io.SharedPrefsHelper;
@@ -105,6 +108,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private String xmlName;
     private int screenType;
     private int[] countItems = new int[99];
+    private final HashMap<String, Integer> presetCounts = new HashMap<>();
     private float dip = 0;
     private int displayWidth;
     private int displayHeight;
@@ -231,6 +235,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
 
     public void resetItemCounters() {
         countItems = new int[99];
+        presetCounts.clear();
     }
 
     private boolean applyRelationChange(ViewBean bean, Consumer<ViewBean> change) {
@@ -550,6 +555,9 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                                 ProjectDataManager.getProjectDataManager(scId).addEvent(projectFileBean.getJavaName(), EventBean.EVENT_TYPE_VIEW, bean.type, bean.id, "onClick");
                             }
                             setSelectedItem(addView(bean, true), true);
+                            if (bean.type == ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE) {
+                                showIncludeLayoutPicker(bean);
+                            }
                         }
                     } else if (currentTouchedView instanceof ItemView sy) {
                         ViewBean bean = sy.getBean();
@@ -578,7 +586,10 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
 
     public void deleteWidget(ViewBean viewBean) {
         var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
-        ArrayList<ViewBean> viewsToRemove = projectDataStore.getViewWithChildren(xmlName, viewBean);
+        // العنصر وكل ما بداخله أياً كان نوع الحاوية
+        ArrayList<ViewBean> viewsToRemove = ViewHierarchy.withDescendants(projectDataStore.getViews(xmlName), viewBean);
+        // إزالة مراجع/منطق الشاشات الأخرى التي تصل عبر هذا التضمين
+        IncludedViews.forgetLogicReachedThrough(projectDataStore, scId, xmlName, viewsToRemove);
         for (int size = viewsToRemove.size() - 1; size >= 0; size--) {
             projectDataStore.removeView(projectFileBean, viewsToRemove.get(size));
         }
@@ -982,6 +993,29 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private boolean isViewAnIconBase(View view) { return view instanceof IconBase; }
     private void addFavoriteViews(String collectionName, ArrayList<ViewBean> widgetBeans) { View favoriteView = paletteFavorite.addWidgetCollection(collectionName, widgetBeans); favoriteView.setClickable(true); favoriteView.setOnTouchListener(this); }
 
+    private void showIncludeLayoutPicker(ViewBean bean) {
+        ArrayList<String> layouts = new ArrayList<>();
+        for (String xml : IncludedViews.layouts(scId)) {
+            if (!xml.equals(xmlName)) layouts.add(xml.replace(".xml", ""));
+        }
+        if (layouts.isEmpty()) {
+            SketchToast.warning(getContext(), getString(R.string.design_include_no_layouts), SketchToast.TOAST_NORMAL).show();
+            return;
+        }
+        String[] items = layouts.toArray(new String[0]);
+        new MaterialAlertDialogBuilder(getContext())
+                .setTitle(R.string.design_include_choose_layout)
+                .setItems(items, (dialog, which) -> {
+                    ViewBean before = bean.clone();
+                    InjectAttributes.set(bean, "layout", "@layout/" + items[which]);
+                    ViewHistoryManager.getInstance(scId).recordChange(xmlName, before, bean.clone());
+                    if (historyChangeListener != null) historyChangeListener.onCallback();
+                    selectView(bean);
+                })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
+    }
+
     private String generateWidgetId(ViewBean bean) {
         int type = bean.type;
         String typeName = !bean.isCustomWidget ? SketchwarePaths.getWidgetTypeName(type) : widgetsCreatorManager.generateCustomWidgetId(bean.convert);
@@ -1004,15 +1038,18 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
 
     private String generateWidgetId(String idPrefix) {
         ArrayList<ViewBean> existingViews = ProjectDataManager.getProjectDataManager(scId).getViews(xmlName);
-        int counter = 1;
+        int counter = presetCounts.getOrDefault(idPrefix, 0);
         while (true) {
+            counter++;
             String candidateId = idPrefix + counter;
             boolean isIdUsed = false;
             for (ViewBean view : existingViews) {
                 if (candidateId.equals(view.id)) { isIdUsed = true; break; }
             }
-            if (!isIdUsed) return candidateId;
-            counter++;
+            if (!isIdUsed) {
+                presetCounts.put(idPrefix, counter);
+                return candidateId;
+            }
         }
     }
 

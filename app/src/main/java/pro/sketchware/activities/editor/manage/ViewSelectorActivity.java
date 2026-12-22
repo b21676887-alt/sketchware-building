@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectFileManager;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.activities.editor.manage.view.PresetLayoutFactory;
 import pro.sketchware.core.project.SketchwarePaths;
@@ -261,18 +262,22 @@ public class ViewSelectorActivity extends BaseAppCompatActivity {
     }
 
     private void replaceWithPresetViews(ProjectFileBean presetData, ProjectFileBean projectFile, int requestCode) {
-        ArrayList<ViewBean> d = ProjectDataManager.getProjectDataManager(sc_id).getViews(projectFile.getXmlName());
-        for (int size = d.size() - 1; size >= 0; size--) {
-            ProjectDataManager.getProjectDataManager(sc_id).removeView(projectFile, d.get(size));
+        ProjectDataStore dataStore = ProjectDataManager.getProjectDataManager(sc_id);
+        ArrayList<ViewBean> d = dataStore.getViews(projectFile.getXmlName());
+        if (d != null) {
+            IncludedViews.forgetLogicReachedThrough(dataStore, sc_id,
+                    projectFile.getXmlName(), new ArrayList<>(d));
+            for (int size = d.size() - 1; size >= 0; size--) {
+                dataStore.removeView(projectFile, d.get(size));
+            }
         }
         ArrayList<ViewBean> a = getPresetViews(presetData.presetName, requestCode);
-        ProjectDataManager.getProjectDataManager(sc_id);
         for (ViewBean view : ProjectDataStore.getSortedRootViews(a)) {
             view.id = generateUniqueViewId(view.type, projectFile.getXmlName());
-            ProjectDataManager.getProjectDataManager(sc_id).addView(projectFile.getXmlName(), view);
+            dataStore.addView(projectFile.getXmlName(), view);
             if (view.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON
                     && projectFile.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
-                ProjectDataManager.getProjectDataManager(sc_id).addEvent(projectFile.getJavaName(), 1, view.type, view.id, "onClick");
+                dataStore.addEvent(projectFile.getJavaName(), 1, view.type, view.id, "onClick");
             }
         }
     }

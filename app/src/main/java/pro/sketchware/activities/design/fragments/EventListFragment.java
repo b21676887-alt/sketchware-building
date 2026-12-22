@@ -39,6 +39,7 @@ import pro.sketchware.widgets.base.CollapsibleViewHolder;
 import pro.sketchware.widgets.CollapsibleButton;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.navigationrail.NavigationRailView;
@@ -53,6 +54,7 @@ import java.util.Set;
 import pro.sketchware.activities.editor.makeblock.ReturnMoreblockManager;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporterDialog;
 import pro.sketchware.util.Helper;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.activities.editor.makeblock.MoreblockImporter;
 import pro.sketchware.R;
 import pro.sketchware.core.project.ClassInfo;
@@ -86,6 +88,8 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
     private EditText searchInput;
     private ImageView sortMenuIcon;
     private View searchContainer;
+    /** Widgets of the current activity's includes, worked out again on each refresh. */
+    private IncludedViews.Result includes;
 
     public static EventListFragment newInstance(String projectId) {
         EventListFragment fragment = new EventListFragment();
@@ -184,7 +188,27 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
         currentActivity = projectFileBean;
     }
 
+    /**
+     * Whether the widget an event belongs to is still in the activity's layout (or drawer), or reached through one
+     * of its includes.
+     */
+    private boolean targetExists(EventBean eventBean) {
+        if (currentActivity == null || "_fab".equals(eventBean.targetId)) return true;
+        boolean drawer = eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW;
+        String xml = drawer ? currentActivity.getDrawerXmlName() : currentActivity.getXmlName();
+        ArrayList<ViewBean> views = projectData().getViews(xml);
+        if (views != null) {
+            for (ViewBean view : views) {
+                if (eventBean.targetId.equals(view.id)) return true;
+            }
+        }
+        if (drawer) return false;
+        if (includes == null) includes = IncludedViews.resolve(projectData(), xml);
+        return includes.find(eventBean.targetId) != null;
+    }
+
     public void refreshEvents() {
+        includes = null;
         if (currentActivity != null && eventAdapter != null && paletteView != null && importMoreBlockFromCollection != null) {
             moreBlocks.clear();
             viewEvents.clear();
@@ -550,10 +574,15 @@ public class EventListFragment extends DesignProjectFragment implements View.OnC
                 holder.targetType.setVisibility(View.GONE);
             } else {
                 holder.icon.setImageResource(EventBean.getEventIconResource(eventBean.eventType, eventBean.targetType));
-                if (eventBean.eventType == EventBean.EVENT_TYPE_VIEW) {
+                holder.targetType.setTextColor(MaterialColors.getColor(holder.targetType, R.attr.colorOnSurfaceVariant));
+                if (eventBean.eventType == EventBean.EVENT_TYPE_VIEW || eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
                     holder.targetType.setText(ViewBean.getViewTypeName(eventBean.targetType));
-                } else if (eventBean.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
-                    holder.targetType.setText(ViewBean.getViewTypeName(eventBean.targetType));
+                    if (!targetExists(eventBean)) {
+                        // The widget was deleted or moved to another layout: no code is generated for
+                        // this event any more, so say it instead of leaving an orphan that looks valid.
+                        holder.targetType.setText(R.string.event_widget_missing);
+                        holder.targetType.setTextColor(MaterialColors.getColor(holder.targetType, R.attr.colorError));
+                    }
                 } else if (eventBean.eventType == EventBean.EVENT_TYPE_COMPONENT) {
                     holder.targetType.setText(ComponentBean.getComponentName(requireContext(), eventBean.targetType));
                 } else if (eventBean.eventType == EventBean.EVENT_TYPE_ETC) {

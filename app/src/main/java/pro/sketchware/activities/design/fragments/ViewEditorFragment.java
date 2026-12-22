@@ -49,6 +49,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import org.xmlpull.v1.XmlPullParserException;
 
 import pro.sketchware.util.Helper;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.R;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.activities.editor.view.palette.WidgetsCreatorManager;
@@ -336,7 +337,7 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
             viewEditor.addPreset(preset, false);
         }
         widgetsCreatorManager.addWidgetsByTitle("Widgets");
-        
+
         viewEditor.paletteWidget.extraTitle("Material", 1);
         for (BuiltInWidgets.Preset preset : BuiltInWidgets.inSection(BuiltInWidgets.Section.MATERIAL_WIDGETS)) {
             viewEditor.addPreset(preset, false);
@@ -432,6 +433,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
 
                     viewEditor.setSelectedItem(viewEditor.selectView(currentUpdateData), false);
                 } else if (actionType == HistoryViewBean.ACTION_TYPE_REMOVE) {
+                    IncludedViews.forgetLogicReachedThrough(projectData(), sc_id,
+                            projectFileBean.getXmlName(), historyViewBean.getRemovedData());
                     for (ViewBean viewBean : historyViewBean.getRemovedData()) {
                         projectData().removeView(projectFileBean, viewBean);
                     }
@@ -482,6 +485,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                 propertyViewsDirty = true;
                 int actionType = historyViewBean.getActionType();
                 if (actionType == HistoryViewBean.ACTION_TYPE_ADD) {
+                    IncludedViews.forgetLogicReachedThrough(projectData(), sc_id,
+                            projectFileBean.getXmlName(), historyViewBean.getAddedData());
                     for (ViewBean view : historyViewBean.getAddedData()) {
                         projectData().removeView(projectFileBean, view);
                     }

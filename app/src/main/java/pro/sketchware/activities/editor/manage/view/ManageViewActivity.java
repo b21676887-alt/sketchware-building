@@ -36,11 +36,13 @@ import com.google.android.material.tabs.TabLayout;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Set;
 
 import pro.sketchware.core.async.BackgroundTasks;
-import pro.sketchware.core.exception.SketchwareException;
 import pro.sketchware.activities.editor.manage.view.fragments.ViewFilesFragment;
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.ProjectDataManager;
@@ -165,6 +167,42 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
         customViewsFragment.updateEmptyState();
     }
 
+    /**
+     * التخطيطات المحذوفة هنا قد تكون مضمّنة في شاشات باقية: تفقد تلك الشاشات الأحداث ومراجع
+     * البلوكات للعناصر التي وصلت إليها عبرها، بينما تظل التخطيطات قابلة للتحليل.
+     */
+    private void forgetLogicOfDeletedLayouts() {
+        var fileManager = ProjectDataManager.getFileManager(sc_id);
+        ArrayList<ProjectFileBean> remainingActivities = activitiesFragment != null ? activitiesFragment.getActivitiesFiles() : null;
+        ArrayList<ProjectFileBean> remainingCustomViews = customViewsFragment != null ? customViewsFragment.getProjectFiles() : null;
+        if (fileManager == null || remainingActivities == null || remainingCustomViews == null) {
+            return;
+        }
+        Set<String> removed = new HashSet<>();
+        ArrayList<ProjectFileBean> existingActivities = fileManager.getActivities();
+        if (existingActivities != null) {
+            for (ProjectFileBean file : existingActivities) {
+                removed.add(file.getXmlName());
+            }
+        }
+        ArrayList<ProjectFileBean> existingCustomViews = fileManager.getCustomViews();
+        if (existingCustomViews != null) {
+            for (ProjectFileBean file : existingCustomViews) {
+                removed.add(file.getXmlName());
+            }
+        }
+        for (ProjectFileBean file : remainingActivities) {
+            removed.remove(file.getXmlName());
+        }
+        for (ProjectFileBean file : remainingCustomViews) {
+            removed.remove(file.getXmlName());
+        }
+        IncludedViews.forgetLogicReachedThroughLayouts(
+                ProjectDataManager.getProjectDataManager(sc_id),
+                remainingActivities,
+                removed);
+    }
+
     public ArrayList<String> getProjectLayoutFiles() {
         ArrayList<String> projectLayoutFiles = new ArrayList<>();
         projectLayoutFiles.add("debug");
@@ -183,6 +221,7 @@ public class ManageViewActivity extends BaseAppCompatActivity implements OnClick
     }
 
     public final void saveAndSyncFiles() {
+        forgetLogicOfDeletedLayouts();
         ProjectDataManager.getFileManager(sc_id).setActivities(activitiesFragment.getActivitiesFiles());
         ProjectDataManager.getFileManager(sc_id).setCustomViews(customViewsFragment.getProjectFiles());
         ProjectDataManager.getFileManager(sc_id).saveToBackup();

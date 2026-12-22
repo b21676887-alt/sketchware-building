@@ -142,7 +142,6 @@ import java.util.concurrent.Executors;
 import pro.sketchware.logic.LogicSyntaxChecker;
 // AI / Clipboard / dialogs
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 
@@ -150,10 +149,8 @@ import android.content.ClipboardManager;
 import pro.sketchware.network.AiProviderService;
 import pro.sketchware.network.AiRequestHandle;
 import pro.sketchware.ia.LogicGenTask;
-import android.widget.ProgressBar;
 //classes BlocksConverter
 import mod.sketchlibx.project.editor.BlocksConverter;
-
 
 @SuppressLint({"ClickableViewAccessibility", "RtlHardcoded", "SetTextI18n", "DefaultLocale"})
 public class LogicEditorActivity extends BaseAppCompatActivity implements View.OnClickListener, BlockSizeListener, View.OnTouchListener, MoreblockImporterDialog.CallBack {
@@ -212,17 +209,15 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
     private Runnable pendingCanvasSearchRunnable;
     private OnBackPressedCallback canvasSearchBackCallback;
     private boolean suppressCanvasSearchTextChange = false;
-    
-    	// Syntax check fields
-	private LinearLayout syntaxCheckContainer;
-	private ImageView syntaxCheckIcon;
-	private TextView syntaxCheckText;
-	private final Handler syntaxCheckHandler = new Handler();
-	private final Runnable syntaxCheckRunnable = this::runSyntaxCheck;
-	// تعديل runSyntaxCheck لاستخدام خيط معالجة آمن وتفادي إنشائه باستمرار
-	private final ExecutorService syntaxExecutor = Executors.newSingleThreadExecutor();
-	// يحتفظ بمقبض الطلب الجاري حتى نتمكن من إلغائه
-	private volatile AiRequestHandle activeAiRequest;
+
+    // Syntax check fields
+    private LinearLayout syntaxCheckContainer;
+    private ImageView syntaxCheckIcon;
+    private TextView syntaxCheckText;
+    private final Handler syntaxCheckHandler = new Handler();
+    private final Runnable syntaxCheckRunnable = this::runSyntaxCheck;
+    private final ExecutorService syntaxExecutor = Executors.newSingleThreadExecutor();
+    private volatile AiRequestHandle activeAiRequest;
 
     public interface PaletteBuildInterceptor {
         void addDeprecatedBlock(String message, String type, String opCode);
@@ -257,10 +252,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         return xmlFileNames;
     }
 
-    /**
-     * Loads event blocks with chunked UI updates to avoid jank when there are many blocks.
-     * @param onComplete run when loading is fully done (pane visible, dialog dismissed).
-     */
     private void loadEventBlocks(Runnable onComplete) {
         if (crashlytics != null) crashlytics.log("Loading event blocks");
         ArrayList<BlockBean> eventBlocks = ProjectDataManager.getProjectDataManager(scId).getBlocks(projectFile.getJavaName(), id + "_" + eventName);
@@ -872,7 +863,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         ImagePickerAdapter adapter = new ImagePickerAdapter(images, (String) fieldBlock.getArgValue(), selectedImage::set);
         binding.recyclerView.setAdapter(adapter);
 
-
         binding.searchInput.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -971,8 +961,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                             if (eventName.equals("onBindCustomView")) {
                                 var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
                                 var view = IncludedViews.eventTarget(projectDataStore, xmlName, id);
-                                if (view == null) continue;
-                                String customView = view.customView;
+                                String customView = view == null ? null : view.customView;
                                 if (customView != null) {
                                     xmlName = ProjectFileBean.getXmlName(customView);
                                 }
@@ -1713,9 +1702,10 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         View customView = ViewUtil.inflateLayout(this, R.layout.property_popup_selector_single);
         ViewGroup viewGroup = customView.findViewById(R.id.rg_content);
         String xmlName = projectFile.getXmlName();
+        var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
 
-        if (eventName.equals("onBindCustomView")) {
-            var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
+        boolean inItemLayout = eventName.equals("onBindCustomView");
+        if (inItemLayout) {
             var view = IncludedViews.eventTarget(projectDataStore, xmlName, id);
             if (view != null && view.customView != null) {
                 xmlName = ProjectFileBean.getXmlName(view.customView);
@@ -1723,8 +1713,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         }
 
         dialog.setTitle(R.string.logic_editor_title_select_view);
-        ArrayList<ViewBean> views = ProjectDataManager.getProjectDataManager(scId).getViews(xmlName);
-        var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
+        ArrayList<ViewBean> views = projectDataStore.getViews(xmlName);
         for (ViewBean viewBean : views) {
             String convert = viewBean.convert;
             String typeName = convert.isEmpty() ? ViewBean.getViewTypeName(viewBean.type) : IdGenerator.getLastPath(convert);
@@ -1739,17 +1728,20 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                 ExtraMenuBean.setupSearchView(customView, viewGroup);
             }
         }
-        IncludedViews.Result includedViews = IncludedViews.resolve(projectDataStore, xmlName);
-        for (IncludedViews.Entry entry : includedViews.entries) {
-            ViewBean viewBean = entry.view;
-            String convert = viewBean.convert;
-            String typeName = convert.isEmpty() ? ViewBean.getViewTypeName(viewBean.type) : IdGenerator.getLastPath(convert);
-            String classInfo = fieldBlock.getClassInfo().getClassName();
-            if ((classInfo.equals("CheckBox") && viewBean.getClassInfo().matchesType("CompoundButton"))
-                    || viewBean.getClassInfo().matchesType(classInfo)) {
-                String reference = includedViews.reference(entry.id, isViewBindingEnabled);
-                viewGroup.addView(createViewRadioButton(typeName, entry.id, reference));
+        if (!inItemLayout) {
+            IncludedViews.Result includedViews = IncludedViews.resolve(projectDataStore, xmlName);
+            for (IncludedViews.Entry entry : includedViews.entries) {
+                ViewBean viewBean = entry.view;
+                String convert = viewBean.convert;
+                String typeName = convert.isEmpty() ? ViewBean.getViewTypeName(viewBean.type) : IdGenerator.getLastPath(convert);
+                String classInfo = fieldBlock.getClassInfo().getClassName();
+                if ((classInfo.equals("CheckBox") && viewBean.getClassInfo().matchesType("CompoundButton"))
+                        || viewBean.getClassInfo().matchesType(classInfo)) {
+                    String reference = includedViews.reference(entry.id, isViewBindingEnabled);
+                    viewGroup.addView(createViewRadioButton(typeName, entry.id, reference));
+                }
             }
+            ExtraMenuBean.setupSearchView(customView, viewGroup);
         }
 
         for (int i = 0; i < viewGroup.getChildCount(); i++) {
@@ -2202,7 +2194,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         extraPaletteBlock = new ExtraPaletteBlock(this, isViewBindingEnabled);
 
         svgUtils = new SvgUtils(this);
-        
+
         lastSelectedPaletteColor = ContextCompat.getColor(this, R.color.palette_variable);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -2235,28 +2227,26 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                         addMoreBlock(result.getData().getStringExtra("block_name"), result.getData().getStringExtra("block_spec"));
                     }
                 });
-        
-		
-		    // Initialize syntax check UI
+
+        // Initialize syntax check UI
         syntaxCheckContainer = findViewById(R.id.syntax_check_container);
         syntaxCheckIcon = findViewById(R.id.syntax_check_icon);
         syntaxCheckText = findViewById(R.id.syntax_check_text);
         syntaxCheckContainer.setOnClickListener(v -> {
             LogicSyntaxChecker.SyntaxResult result = (LogicSyntaxChecker.SyntaxResult) v.getTag();
             if (result != null && !result.isValid) {
-                // إنشاء TextView قابل للتمرير ويدعم تحديد النص
                 android.widget.ScrollView scrollView = new android.widget.ScrollView(this);
                 int padding = (int) (16 * getResources().getDisplayMetrics().density);
                 scrollView.setPadding(padding, padding, padding, padding);
-    
+
                 TextView messageView = new TextView(this);
                 messageView.setText(result.errorMessage);
                 messageView.setTextIsSelectable(true);
                 messageView.setTextSize(14f);
                 messageView.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
-                
+
                 scrollView.addView(messageView);
-    
+
                 new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.syntax_dialog_title)
                     .setView(scrollView)
@@ -2269,15 +2259,12 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                         }
                     })
                     .setNegativeButton(R.string.kelivo_action_translation, (dialog, which) -> {
-                         String encodedText = result.errorMessage;
+                        String encodedText = result.errorMessage;
                         openGoogleTranslate(encodedText);
-                            
-                            
                     })
                     .show();
             }
         });
-
     }
 
     @Override
@@ -2331,7 +2318,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         loadEventBlocksTask.execute();
         long pc5 = System.currentTimeMillis();
         android.util.Log.d("BlockLoad", "PC taskExec: " + (pc5 - pc4) + "ms total=" + (pc5 - pc0) + "ms");
-        // loadBlockCollections() deferred to onComplete so it runs after blocks are visible
         triggerSyntaxCheck();
     }
 
@@ -2342,18 +2328,17 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
             finish();
         }
     }
-    
-    // إضافة onDestroy لتنظيف الـ Activity بالكامل
-	@Override
-	public void onDestroy() {
-		super.onDestroy();
-		if (syntaxExecutor != null && !syntaxExecutor.isShutdown()) {
-			syntaxExecutor.shutdownNow();
-		}
-		if (activeAiRequest != null) {
-			activeAiRequest.cancel();
-		}
-	}
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        if (syntaxExecutor != null && !syntaxExecutor.isShutdown()) {
+            syntaxExecutor.shutdownNow();
+        }
+        if (activeAiRequest != null) {
+            activeAiRequest.cancel();
+        }
+    }
 
     @Override
     public void onSaveInstanceState(Bundle bundle) {
@@ -2396,18 +2381,18 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
             undo();
         } else if (itemId == R.id.menu_logic_showsource) {
             new MaterialAlertDialogBuilder(this)
-			.setTitle(R.string.title_source_code)
-			.setItems(new CharSequence[]{
-				getString(R.string.option_view_source_code),
-				getString(R.string.option_code_to_blocks),
-				getString(R.string.option_generate_with_ai)
-			}, (dialog, which) -> {
-				if (which == 0)      showSourceCode();
-				else if (which == 1) showCodeToBlocksDialog();
-				else                  showAiCodePromptDialog();
-			})
-			.setNegativeButton(R.string.btn_cancel, null)
-			.show();
+            .setTitle(R.string.title_source_code)
+            .setItems(new CharSequence[]{
+                getString(R.string.option_view_source_code),
+                getString(R.string.option_code_to_blocks),
+                getString(R.string.option_generate_with_ai)
+            }, (dialog, which) -> {
+                if (which == 0)      showSourceCode();
+                else if (which == 1) showCodeToBlocksDialog();
+                else                  showAiCodePromptDialog();
+            })
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show();
         } else if (itemId == R.id.menu_logic_search) {
             toggleCanvasSearch();
         }
@@ -2619,10 +2604,6 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                     }
                     copiedBlock.parentBlock = dragSourceParent;
                     dragSourceParent.getRootBlock().layoutChain();
-                } else {
-                    // somehow the blocks is moving to the last position
-                    // commenting it to fix it too
-                    // copiedBlock.getRootBlock().layoutChain();
                 }
                 ArrayList<BlockBean> clonedBeans = new ArrayList<>();
                 for (BlockView rs : copiedBlock.getAllChildren()) {
@@ -2749,11 +2730,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
             toggleTopMenuVisibility(false);
             isDragged = false;
             return true;
-        } else if (actionMasked == MotionEvent.ACTION_CANCEL) {
-            handler.removeCallbacks(longPressed);
-            isDragged = false;
-            return false;
-        } else if (actionMasked == MotionEvent.ACTION_SCROLL) {
+        } else if (actionMasked == MotionEvent.ACTION_CANCEL || actionMasked == MotionEvent.ACTION_SCROLL) {
             handler.removeCallbacks(longPressed);
             isDragged = false;
             return false;
@@ -2829,49 +2806,47 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         intent.putExtra("scheme", CodeViewerActivity.SCHEME_JAVA);
         startActivity(intent);
     }
-    
+
     private void triggerSyntaxCheck() {
-		syntaxCheckHandler.removeCallbacks(syntaxCheckRunnable);
-		syntaxCheckHandler.postDelayed(syntaxCheckRunnable, 500);
-	}
-	
-	
-	private void runSyntaxCheck() {
-		if (blockPane == null || blockPane.getBlocks().isEmpty()) {
-			syntaxCheckContainer.setVisibility(View.GONE);
-			return;
-		}
-		
-		ProjectFilePaths projectFilePaths = new ProjectFilePaths(this, scId);
+        syntaxCheckHandler.removeCallbacks(syntaxCheckRunnable);
+        syntaxCheckHandler.postDelayed(syntaxCheckRunnable, 500);
+    }
+
+    private void runSyntaxCheck() {
+        if (blockPane == null || blockPane.getBlocks().isEmpty()) {
+            syntaxCheckContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        ProjectFilePaths projectFilePaths = new ProjectFilePaths(this, scId);
         projectFilePaths.initializeMetadata(ProjectDataManager.getLibraryManager(scId), ProjectDataManager.getFileManager(scId), ProjectDataManager.getProjectDataManager(scId));
-		
-		
-		syntaxExecutor.execute(() -> {
-			LogicSyntaxChecker.SyntaxResult result = LogicSyntaxChecker.check(
+
+        syntaxExecutor.execute(() -> {
+            LogicSyntaxChecker.SyntaxResult result = LogicSyntaxChecker.check(
                 projectFile.getActivityName(),
                 projectFilePaths.buildConfig,
                 blockPane.getBlocks(),
                 isViewBindingEnabled
             );
-			
-			runOnUiThread(() -> {
-				if (isFinishing() || isDestroyed()) return;
-				syntaxCheckContainer.setVisibility(View.VISIBLE);
-				syntaxCheckContainer.setTag(result);
-				if (result.isValid) {
-					syntaxCheckIcon.setImageResource(R.drawable.ic_check);
-					syntaxCheckIcon.setColorFilter(ContextCompat.getColor(this, R.color.scolor_green_normal));
-					syntaxCheckText.setText(R.string.logic_editor_syntax_ok);
-					syntaxCheckText.setTextColor(ContextCompat.getColor(this, R.color.scolor_green_normal));
-				} else {
-					syntaxCheckIcon.setImageResource(R.drawable.ic_remove_grey600_24dp);
-					syntaxCheckIcon.setColorFilter(ContextCompat.getColor(this, R.color.scolor_red_01));
-					syntaxCheckText.setText(R.string.logic_editor_syntax_error_details);
-					syntaxCheckText.setTextColor(ContextCompat.getColor(this, R.color.scolor_red_01));
-				}
-			});
-		});
-	}
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                syntaxCheckContainer.setVisibility(View.VISIBLE);
+                syntaxCheckContainer.setTag(result);
+                if (result.isValid) {
+                    syntaxCheckIcon.setImageResource(R.drawable.ic_check);
+                    syntaxCheckIcon.setColorFilter(ContextCompat.getColor(this, R.color.scolor_green_normal));
+                    syntaxCheckText.setText(R.string.logic_editor_syntax_ok);
+                    syntaxCheckText.setTextColor(ContextCompat.getColor(this, R.color.scolor_green_normal));
+                } else {
+                    syntaxCheckIcon.setImageResource(R.drawable.ic_remove_grey600_24dp);
+                    syntaxCheckIcon.setColorFilter(ContextCompat.getColor(this, R.color.scolor_red_01));
+                    syntaxCheckText.setText(R.string.logic_editor_syntax_error_details);
+                    syntaxCheckText.setTextColor(ContextCompat.getColor(this, R.color.scolor_red_01));
+                }
+            });
+        });
+    }
 
     public void initDrawerAnimators() {
         drawerShowAnimator = ObjectAnimator.ofFloat(editorDrawer, View.TRANSLATION_X, 0.0f);
@@ -3182,331 +3157,303 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
             return null;
         }
     }
-    
+
     private String buildViewContext() {
-		StringBuilder sb = new StringBuilder();
-		java.util.ArrayList<pro.sketchware.beans.ViewBean> views = ProjectDataManager.getProjectDataManager(scId).getViews(projectFile.getXmlName());
-		if (views == null) return "";
-		for (pro.sketchware.beans.ViewBean view : views) {
-			if (view.id == null || view.id.isEmpty()) continue;
-			sb.append(view.id)
-			.append(": ")
-			.append(pro.sketchware.beans.ViewBean.getViewTypeName(view.type))
-			.append("\n");
-		}
-		return sb.toString();
-	}
-	
-	private String buildExistingEventCode() {
-		try {
-    		ProjectFilePaths projectFilePaths = new ProjectFilePaths(this, scId);
+        StringBuilder sb = new StringBuilder();
+        java.util.ArrayList<pro.sketchware.beans.ViewBean> views = ProjectDataManager.getProjectDataManager(scId).getViews(projectFile.getXmlName());
+        if (views == null) return "";
+        for (pro.sketchware.beans.ViewBean view : views) {
+            if (view.id == null || view.id.isEmpty()) continue;
+            sb.append(view.id)
+            .append(": ")
+            .append(pro.sketchware.beans.ViewBean.getViewTypeName(view.type))
+            .append("\n");
+        }
+        return sb.toString();
+    }
+
+    private String buildExistingEventCode() {
+        try {
+            ProjectFilePaths projectFilePaths = new ProjectFilePaths(this, scId);
             projectFilePaths.initializeMetadata(ProjectDataManager.getLibraryManager(scId), ProjectDataManager.getFileManager(scId), ProjectDataManager.getProjectDataManager(scId));
             String code = new BlockInterpreter(projectFile.getActivityName(), projectFilePaths.buildConfig, blockPane.getBlocks(), isViewBindingEnabled, projectFile.getXmlName()).interpretBlocks();
-		    return code == null ? "" : code.trim();
-		} catch (Exception e) {
-			return "";
-		}
-	}
-	
-	/**
-* يعرض حوار إدخال حيث يكتب المستخدم وصف ما يريد توليده، ثم يبدأ التوليد.
-*/	
-    private void showAiCodePromptDialog() {
-		int dp24 = (int) (24 * getResources().getDisplayMetrics().density);
-		int dp16 = (int) (16 * getResources().getDisplayMetrics().density);
-		int dp8 = (int) (8 * getResources().getDisplayMetrics().density);
-		
-		LinearLayout root = new LinearLayout(this);
-		root.setOrientation(LinearLayout.VERTICAL);
-		root.setPadding(dp24, dp24, dp24, dp8);
-		
-		TextView title = new TextView(this);
-		title.setText(R.string.option_generate_with_ai);
-		title.setTextSize(20);
-		title.setTypeface(null, android.graphics.Typeface.BOLD);
-		title.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
-		root.addView(title);
-		
-		TextView subtitle = new TextView(this);
-		subtitle.setText(getString(R.string.ai_code_subtitle_format, eventName));
-		subtitle.setTextSize(14);
-		subtitle.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant));
-		LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
-		subParams.setMargins(0, dp8, 0, dp16);
-		subtitle.setLayoutParams(subParams);
-		root.addView(subtitle);
-		
-		com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(this);
-		card.setCardElevation(0);
-		card.setRadius(dp8);
-		card.setStrokeWidth((int) (1 * getResources().getDisplayMetrics().density));
-		card.setStrokeColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutlineVariant));
-		card.setCardBackgroundColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant));
-		
-		EditText editText = new EditText(this);
-		editText.setHint(R.string.ai_code_hint);
-		editText.setBackground(null);
-		editText.setPadding(dp16, dp16, dp16, dp16);
-		editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-		| android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-		| android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-		editText.setMinLines(4);
-		editText.setMaxLines(10);
-		editText.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
-		editText.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
-		editText.setHintTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutline));
-		
-		card.addView(editText, new ViewGroup.LayoutParams(-1, -2));
-		root.addView(card, new LinearLayout.LayoutParams(-1, -2));
-		
-		new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-		.setView(root)
-		.setNegativeButton(R.string.btn_cancel, null)
-		.setPositiveButton(R.string.btn_generate, (dialog, which) -> {
-			String userIntent = editText.getText() == null ? "" : editText.getText().toString().trim();
-			if (userIntent.isEmpty()) {
-				pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.ai_toast_enter_description));
-				return;
-			}
-			generateCodeWithAi(userIntent);
-		})
-		.show();
-	}
-	
-	/**
-* يطلب من نموذج AI توليد كود Java حسب الوصف (userIntent).
-* التنفيذ في خيط خلفي؛ عند النجاح يعرض حوار يسمح للمستخدم بنسخ/حفظ/إدراج الكود.
-*/	
-	
-	public void generateCodeWithAi(String userIntent) {
-		if (userIntent == null || userIntent.trim().isEmpty()) {
-			Toast.makeText(this, getString(R.string.ai_toast_enter_description_alt), Toast.LENGTH_SHORT).show();
-			return;
-		}
-		
-		String viewContext = buildViewContext();
-		String existingCode = buildExistingEventCode();
-		String activityName = projectFile.getActivityName();
-		
-		// الآن استعمل LogicGenTask
-		LogicGenTask task = new LogicGenTask(getApplicationContext(), userIntent, eventName, activityName, viewContext, existingCode);
-		
-		// بناء Material dialog مع ProgressBar (مثال: استخدم layout ai_progress_dialog.xml كما اقترحت سابقاً)
-		MaterialAlertDialogBuilder dialogBuilder = new MaterialAlertDialogBuilder(this);
-		dialogBuilder.setTitle(R.string.ai_dialog_generating);
-		View progressView = LayoutInflater.from(this).inflate(R.layout.ai_progress_dialog, null, false);
-		dialogBuilder.setView(progressView);
-		dialogBuilder.setCancelable(true);
-		final androidx.appcompat.app.AlertDialog progressDialog = dialogBuilder.create();
-		progressDialog.show();
-		
-		// ابدأ المهمة وخذ الـ handle
-		activeAiRequest = task.start(new AiProviderService.StreamListener() {
-			@Override
-			public void onContent(String delta) { }
-			
-			@Override
-			public void onReasoning(String delta) { }
-			
-			@Override
-			public void onToolCall(String name, String arguments, String id) { }
-			
-			@Override
-			public void onFinalMessage(String fullContent, String fullReasoning) {
-				try { progressDialog.dismiss(); } catch (Exception ignored) {}
-				String code = fullContent == null ? "" : fullContent;
-				if (code.trim().isEmpty()) {
-					Toast.makeText(LogicEditorActivity.this, getString(R.string.ai_toast_no_result), Toast.LENGTH_SHORT).show();
-					return;
-				}
-				runConversion(code, () -> BlocksConverter.convert(code));
-			}
-			
-			@Override
-			public void onDebug(String message) { /* optional */ }
-			
-			@Override
-			public void onError(String message, Throwable t) {
-				try { progressDialog.dismiss(); } catch (Exception ignored) {}
-				if (t != null) {
-					Toast.makeText(LogicEditorActivity.this, getString(R.string.ai_toast_generation_failed, t.getMessage()), Toast.LENGTH_LONG).show();
-				} else {
-					Toast.makeText(LogicEditorActivity.this, getString(R.string.ai_toast_request_error, message), Toast.LENGTH_LONG).show();
-				}
-			}
-		});
-		
-		// ربط إلغاء الحوار بإلغاء الطلب
-		progressDialog.setOnCancelListener(d -> {
-			if (activeAiRequest != null) activeAiRequest.cancel();
-		});
-		progressDialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE); // optional if you added button
-		
-	}
-	
-	
-	
-	
-	/**
-* يعرض الشيفرة في CodeViewerActivity ثم يظهر حوار مع خيارات (Copy / Save to app / Close).
-* استعمل هذا بدلاً من AlertDialog.setMessage لكود طويل.
-*/	
-	private void openCodeInViewerWithActions(String code) {
-		// افتح viewer المدمج في المشروع لعرض الشيفرة مع تمييز/تمرير
-		try {
-			Intent intent = new Intent(this, CodeViewerActivity.class);
-			intent.putExtra("code", code);
-			intent.putExtra("sc_id", scId);
-			intent.putExtra("scheme", CodeViewerActivity.SCHEME_JAVA);
-			startActivity(intent);
-		} catch (Exception e) {
-			// إن لم يتوفر CodeViewerActivity لأي سبب، نواصل دون فشل
-			if (crashlytics != null) crashlytics.recordException(e);
-		}
-		
-		// عرض حوار إجراءاتٍ إضافية
-		new AlertDialog.Builder(this)
-		.setTitle(R.string.airesult_dialog_title)
-		.setMessage(R.string.airesult_dialog_msg)
-		.setPositiveButton("Copy", (dialog, which) -> {
-			ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-			if (cm != null) {
-				cm.setPrimaryClip(ClipData.newPlainText("generated_java", code));
-				Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show();
-			} else {
-				Toast.makeText(this, "Clipboard not available", Toast.LENGTH_SHORT).show();
-			}
-		})
-		.setNegativeButton("Save to app", (dialog, which) -> {
-			boolean ok = saveGeneratedCodeToFile("generated_ai_code_" + System.currentTimeMillis() + ".java", code);
-			Toast.makeText(this, ok ? "Saved to internal storage" : "Save failed", Toast.LENGTH_SHORT).show();
-		})
-		.setNeutralButton("Close", null)
-		.show();
-	}
-	
-	
-	/** حفظ ابتدائي داخل مجلد ملفات التطبيق */
-	private boolean saveGeneratedCodeToFile(String fileName, String code) {
-		if (fileName == null || fileName.trim().isEmpty() || code == null) return false;
-		try {
-			java.io.File dir = new java.io.File(getFilesDir(), "ai_generated_code");
-			if (!dir.exists()) dir.mkdirs();
-			java.io.File out = new java.io.File(dir, fileName);
-			try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
-				fos.write(code.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-				fos.flush();
-			}
-			return true;
-		} catch (Exception e) {
-			try { if (crashlytics != null) crashlytics.recordException(e); } catch (Exception ignored) {}
-			return false;
-		}
-	}
-	
-	private void showCodeToBlocksDialog() {
-		int dp24 = (int) (24 * getResources().getDisplayMetrics().density);
-		int dp16 = (int) (16 * getResources().getDisplayMetrics().density);
-		int dp8 = (int) (8 * getResources().getDisplayMetrics().density);
-		
-		LinearLayout root = new LinearLayout(this);
-		root.setOrientation(LinearLayout.VERTICAL);
-		root.setPadding(dp24, dp24, dp24, dp8);
-		
-		TextView title = new TextView(this);
-		title.setText(R.string.code_to_blocks_title);
-		title.setTextSize(20);
-		title.setTypeface(null, android.graphics.Typeface.BOLD);
-		title.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
-		root.addView(title);
-		
-		TextView subtitle = new TextView(this);
-		subtitle.setText(R.string.code_to_blocks_subtitle);
-		subtitle.setTextSize(14);
-		subtitle.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant));
-		LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
-		subParams.setMargins(0, dp8, 0, dp16);
-		subtitle.setLayoutParams(subParams);
-		root.addView(subtitle);
-		
-		com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(this);
-		card.setCardElevation(0);
-		card.setRadius(dp8);
-		card.setStrokeWidth((int)(1 * getResources().getDisplayMetrics().density));
-		card.setStrokeColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutlineVariant));
-		card.setCardBackgroundColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant));
-		
-		EditText editText = new EditText(this);
-		editText.setHint(R.string.code_to_blocks_hint);
-		editText.setBackground(null); // Transparent background
-		editText.setPadding(dp16, dp16, dp16, dp16);
-		editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT 
-		| android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE 
-		| android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-		editText.setMinLines(8);
-		editText.setMaxLines(18);
-		editText.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
-		editText.setVerticalScrollBarEnabled(true);
-		editText.setTypeface(android.graphics.Typeface.MONOSPACE);
-		editText.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
-		editText.setHintTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutline));
-		
-		card.addView(editText, new ViewGroup.LayoutParams(-1, -2));
-		root.addView(card, new LinearLayout.LayoutParams(-1, -2));
-		
-		new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-		.setView(root)
-		.setNegativeButton(R.string.btn_cancel, null)
-		.setPositiveButton(R.string.btn_convert, (dialog, which) -> {
-			String code = editText.getText() == null ? "" : editText.getText().toString().trim();
-			
-			if (code.isEmpty()) {
-				pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.code_to_blocks_error_empty));
-				return;
-			} else {
-				runConversion(code, () -> BlocksConverter.convert(code));
-			}
-			
-			
-			
-		})
-		.show();
-	}
-	
-	private void runConversion(String code, java.util.function.Supplier<BlocksConverter.ConversionResult> converterCall) {
-		BlocksConverter.ConversionResult result;
-		try {
-			result = converterCall.get();
-		} catch (Throwable t) {
-			pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.converter_error_failed, t.getMessage()));
-			return;
-		}
-		
-		if (result == null || result.error != null) {
-			String detail = result == null ? getString(R.string.converter_no_result) : result.error;
-			pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.converter_error_could_not_convert, detail));
-			return;
-		}
-		
-		int total    = result.blocks.size();
-		int rec      = result.recognizedCount;
-		int fallback = result.fallbackCount;
-		
-		String blockWord = getString(total == 1 ? R.string.word_block : R.string.word_blocks);
-		String recBlockWord = getString(rec == 1 ? R.string.word_block : R.string.word_blocks);
-		String fallbackBlockWord = getString(fallback == 1 ? R.string.word_block : R.string.word_blocks);
+            return code == null ? "" : code.trim();
+        } catch (Exception e) {
+            return "";
+        }
+    }
 
-		String msg = getString(R.string.conversion_summary_msg, rec, recBlockWord, fallback, fallbackBlockWord, total, blockWord);
-		
-		new MaterialAlertDialogBuilder(this)
-		.setTitle(R.string.conversion_dialog_title)
-		.setMessage(msg)
-		.setNegativeButton(R.string.conversion_btn_go_back, null)
-		.setPositiveButton(R.string.conversion_btn_insert, (d2, w2) -> insertConvertedBlocks(result.blocks))
-		.show();
-	}
-	
-	private void insertConvertedBlocks(java.util.ArrayList<pro.sketchware.beans.BlockBean> blocks) {
+    private void showAiCodePromptDialog() {
+        int dp24 = (int) (24 * getResources().getDisplayMetrics().density);
+        int dp16 = (int) (16 * getResources().getDisplayMetrics().density);
+        int dp8 = (int) (8 * getResources().getDisplayMetrics().density);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp24, dp24, dp24, dp8);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.option_generate_with_ai);
+        title.setTextSize(20);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
+        root.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText(getString(R.string.ai_code_subtitle_format, eventName));
+        subtitle.setTextSize(14);
+        subtitle.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant));
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
+        subParams.setMargins(0, dp8, 0, dp16);
+        subtitle.setLayoutParams(subParams);
+        root.addView(subtitle);
+
+        com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(this);
+        card.setCardElevation(0);
+        card.setRadius(dp8);
+        card.setStrokeWidth((int) (1 * getResources().getDisplayMetrics().density));
+        card.setStrokeColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutlineVariant));
+        card.setCardBackgroundColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant));
+
+        EditText editText = new EditText(this);
+        editText.setHint(R.string.ai_code_hint);
+        editText.setBackground(null);
+        editText.setPadding(dp16, dp16, dp16, dp16);
+        editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setMinLines(4);
+        editText.setMaxLines(10);
+        editText.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        editText.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
+        editText.setHintTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutline));
+
+        card.addView(editText, new ViewGroup.LayoutParams(-1, -2));
+        root.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        .setView(root)
+        .setNegativeButton(R.string.btn_cancel, null)
+        .setPositiveButton(R.string.btn_generate, (dialog, which) -> {
+            String userIntent = editText.getText() == null ? "" : editText.getText().toString().trim();
+            if (userIntent.isEmpty()) {
+                pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.ai_toast_enter_description));
+                return;
+            }
+            generateCodeWithAi(userIntent);
+        })
+        .show();
+    }
+
+    public void generateCodeWithAi(String userIntent) {
+        if (userIntent == null || userIntent.trim().isEmpty()) {
+            Toast.makeText(this, getString(R.string.ai_toast_enter_description_alt), Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String viewContext = buildViewContext();
+        String existingCode = buildExistingEventCode();
+        String activityName = projectFile.getActivityName();
+
+        LogicGenTask task = new LogicGenTask(getApplicationContext(), userIntent, eventName, activityName, viewContext, existingCode);
+
+        MaterialAlertDialogBuilder dialogBuilder = new MaterialAlertDialogBuilder(this);
+        dialogBuilder.setTitle(R.string.ai_dialog_generating);
+        View progressView = LayoutInflater.from(this).inflate(R.layout.ai_progress_dialog, null, false);
+        dialogBuilder.setView(progressView);
+        dialogBuilder.setCancelable(true);
+        final androidx.appcompat.app.AlertDialog progressDialog = dialogBuilder.create();
+        progressDialog.show();
+
+        activeAiRequest = task.start(new AiProviderService.StreamListener() {
+            @Override
+            public void onContent(String delta) { }
+
+            @Override
+            public void onReasoning(String delta) { }
+
+            @Override
+            public void onToolCall(String name, String arguments, String id) { }
+
+            @Override
+            public void onFinalMessage(String fullContent, String fullReasoning) {
+                try { progressDialog.dismiss(); } catch (Exception ignored) {}
+                String code = fullContent == null ? "" : fullContent;
+                if (code.trim().isEmpty()) {
+                    Toast.makeText(LogicEditorActivity.this, getString(R.string.ai_toast_no_result), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                runConversion(code, () -> BlocksConverter.convert(code));
+            }
+
+            @Override
+            public void onDebug(String message) { }
+
+            @Override
+            public void onError(String message, Throwable t) {
+                try { progressDialog.dismiss(); } catch (Exception ignored) {}
+                if (t != null) {
+                    Toast.makeText(LogicEditorActivity.this, getString(R.string.ai_toast_generation_failed, t.getMessage()), Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(LogicEditorActivity.this, getString(R.string.ai_toast_request_error, message), Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+
+        progressDialog.setOnCancelListener(d -> {
+            if (activeAiRequest != null) activeAiRequest.cancel();
+        });
+        progressDialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
+    }
+
+    private void openCodeInViewerWithActions(String code) {
+        try {
+            Intent intent = new Intent(this, CodeViewerActivity.class);
+            intent.putExtra("code", code);
+            intent.putExtra("sc_id", scId);
+            intent.putExtra("scheme", CodeViewerActivity.SCHEME_JAVA);
+            startActivity(intent);
+        } catch (Exception e) {
+            if (crashlytics != null) crashlytics.recordException(e);
+        }
+
+        new AlertDialog.Builder(this)
+        .setTitle(R.string.airesult_dialog_title)
+        .setMessage(R.string.airesult_dialog_msg)
+        .setPositiveButton("Copy", (dialog, which) -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("generated_java", code));
+                Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Clipboard not available", Toast.LENGTH_SHORT).show();
+            }
+        })
+        .setNegativeButton("Save to app", (dialog, which) -> {
+            boolean ok = saveGeneratedCodeToFile("generated_ai_code_" + System.currentTimeMillis() + ".java", code);
+            Toast.makeText(this, ok ? "Saved to internal storage" : "Save failed", Toast.LENGTH_SHORT).show();
+        })
+        .setNeutralButton("Close", null)
+        .show();
+    }
+
+    private boolean saveGeneratedCodeToFile(String fileName, String code) {
+        if (fileName == null || fileName.trim().isEmpty() || code == null) return false;
+        try {
+            java.io.File dir = new java.io.File(getFilesDir(), "ai_generated_code");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File out = new java.io.File(dir, fileName);
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                fos.write(code.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                fos.flush();
+            }
+            return true;
+        } catch (Exception e) {
+            try { if (crashlytics != null) crashlytics.recordException(e); } catch (Exception ignored) {}
+            return false;
+        }
+    }
+
+    private void showCodeToBlocksDialog() {
+        int dp24 = (int) (24 * getResources().getDisplayMetrics().density);
+        int dp16 = (int) (16 * getResources().getDisplayMetrics().density);
+        int dp8 = (int) (8 * getResources().getDisplayMetrics().density);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp24, dp24, dp24, dp8);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.code_to_blocks_title);
+        title.setTextSize(20);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
+        root.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText(R.string.code_to_blocks_subtitle);
+        subtitle.setTextSize(14);
+        subtitle.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant));
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
+        subParams.setMargins(0, dp8, 0, dp16);
+        subtitle.setLayoutParams(subParams);
+        root.addView(subtitle);
+
+        com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(this);
+        card.setCardElevation(0);
+        card.setRadius(dp8);
+        card.setStrokeWidth((int)(1 * getResources().getDisplayMetrics().density));
+        card.setStrokeColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutlineVariant));
+        card.setCardBackgroundColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant));
+
+        EditText editText = new EditText(this);
+        editText.setHint(R.string.code_to_blocks_hint);
+        editText.setBackground(null);
+        editText.setPadding(dp16, dp16, dp16, dp16);
+        editText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setMinLines(8);
+        editText.setMaxLines(18);
+        editText.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        editText.setVerticalScrollBarEnabled(true);
+        editText.setTypeface(android.graphics.Typeface.MONOSPACE);
+        editText.setTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOnSurface));
+        editText.setHintTextColor(pro.sketchware.util.ThemeUtils.getColor(this, com.google.android.material.R.attr.colorOutline));
+
+        card.addView(editText, new ViewGroup.LayoutParams(-1, -2));
+        root.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        .setView(root)
+        .setNegativeButton(R.string.btn_cancel, null)
+        .setPositiveButton(R.string.btn_convert, (dialog, which) -> {
+            String code = editText.getText() == null ? "" : editText.getText().toString().trim();
+
+            if (code.isEmpty()) {
+                pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.code_to_blocks_error_empty));
+                return;
+            } else {
+                runConversion(code, () -> BlocksConverter.convert(code));
+            }
+        })
+        .show();
+    }
+
+    private void runConversion(String code, java.util.function.Supplier<BlocksConverter.ConversionResult> converterCall) {
+        BlocksConverter.ConversionResult result;
+        try {
+            result = converterCall.get();
+        } catch (Throwable t) {
+            pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.converter_error_failed, t.getMessage()));
+            return;
+        }
+
+        if (result == null || result.error != null) {
+            String detail = result == null ? getString(R.string.converter_no_result) : result.error;
+            pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.converter_error_could_not_convert, detail));
+            return;
+        }
+
+        int total    = result.blocks.size();
+        int rec      = result.recognizedCount;
+        int fallback = result.fallbackCount;
+
+        String blockWord = getString(total == 1 ? R.string.word_block : R.string.word_blocks);
+        String recBlockWord = getString(rec == 1 ? R.string.word_block : R.string.word_blocks);
+        String fallbackBlockWord = getString(fallback == 1 ? R.string.word_block : R.string.word_blocks);
+
+        String msg = getString(R.string.conversion_summary_msg, rec, recBlockWord, fallback, fallbackBlockWord, total, blockWord);
+
+        new MaterialAlertDialogBuilder(this)
+        .setTitle(R.string.conversion_dialog_title)
+        .setMessage(msg)
+        .setNegativeButton(R.string.conversion_btn_go_back, null)
+        .setPositiveButton(R.string.conversion_btn_insert, (d2, w2) -> insertConvertedBlocks(result.blocks))
+        .show();
+    }
+
+    private void insertConvertedBlocks(java.util.ArrayList<pro.sketchware.beans.BlockBean> blocks) {
         if (blocks == null || blocks.isEmpty()) {
             pro.sketchware.util.SketchwareUtil.toastError(getString(R.string.blocks_toast_no_blocks));
             return;
@@ -3515,37 +3462,35 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         blockPane.getLocationOnScreen(oLoc);
         int insertX = oLoc[0] + pro.sketchware.util.SketchwareUtil.dpToPx(16);
         int insertY = oLoc[1] + pro.sketchware.util.SketchwareUtil.dpToPx(80);
-    
+
         java.util.ArrayList<pro.sketchware.beans.BlockBean> inserted = addBlockBeans(blocks, insertX, insertY, true);
         BlockHistoryManager.getInstance(scId).recordAddMultiple(buildHistoryKey(), inserted, insertX - oLoc[0], insertY - oLoc[1], null, null);
         refreshOptionsMenu();
-    
+
         String insertedBlockWord = getString(inserted.size() != 1 ? R.string.word_blocks : R.string.word_block);
         pro.sketchware.util.SketchwareUtil.toast(
             getString(R.string.blocks_toast_inserted, inserted.size(), insertedBlockWord));
     }
-    
+
     public void openGoogleTranslate(String text) {
-    	try {
-    		// محاولة فتح الترجمة كنافذة عائمة (Process Text)
-    		Intent i = new Intent();
-    		i.setAction(Intent.ACTION_PROCESS_TEXT);
-    		i.setType("text/plain");
-    		i.putExtra(Intent.EXTRA_PROCESS_TEXT, text);
-    		i.putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false);
-    		i.setPackage("com.google.android.apps.translate");
-    		startActivity(i);
-    	} catch (Exception e) {
-    		try {
-    			// إذا فشل، نفتح التطبيق كإرسال عادي (Send) كما في Apktool M
-    			Intent i = new Intent(Intent.ACTION_SEND);
-    			i.setType("text/plain");
-    			i.putExtra(Intent.EXTRA_TEXT, text);
-    			i.setPackage("com.google.android.apps.translate");
-    			startActivity(i);
-    		} catch (Exception e2) {
-    			Toast.makeText(this, "تعذر فتح متصفح الترجمة", Toast.LENGTH_SHORT).show();
-    		}
-    	}
+        try {
+            Intent i = new Intent();
+            i.setAction(Intent.ACTION_PROCESS_TEXT);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_PROCESS_TEXT, text);
+            i.putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false);
+            i.setPackage("com.google.android.apps.translate");
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                i.setPackage("com.google.android.apps.translate");
+                startActivity(i);
+            } catch (Exception e2) {
+                Toast.makeText(this, "تعذر فتح متصفح الترجمة", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 }
