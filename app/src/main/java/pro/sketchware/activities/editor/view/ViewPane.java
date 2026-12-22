@@ -960,9 +960,9 @@ public class ViewPane extends RelativeLayout {
         } else if (view instanceof ItemRelativeLayout) {
             viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_RELATIVE;
         } else if (view instanceof ItemConstraintLayout) {
-            viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
+            viewBean.parentType = ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT;
         } else if (view instanceof ItemFrameLayout) {
-            viewBean.parentType = ViewBean.VIEW_TYPE_LAYOUT_FRAMELAYOUT;
+            viewBean.parentType = ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT;
         }
         prepareRelationsForDrop(viewBean);
         if (view instanceof ItemRelativeLayout || view instanceof ItemConstraintLayout || view instanceof ItemFrameLayout) {
@@ -1253,7 +1253,7 @@ public class ViewPane extends RelativeLayout {
             case ViewBean.VIEW_TYPE_LAYOUT_LINEAR, ViewBeans.VIEW_TYPE_LAYOUT_RADIOGROUP,
                  ViewBeans.VIEW_TYPE_LAYOUT_TEXTINPUTLAYOUT -> Container.LINEAR;
             case ViewBean.VIEW_TYPE_LAYOUT_RELATIVE -> Container.RELATIVE;
-            case ViewBean.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT -> Container.CONSTRAINT;
+            case ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT -> Container.CONSTRAINT;
             default -> Container.FRAME;
         };
     }
