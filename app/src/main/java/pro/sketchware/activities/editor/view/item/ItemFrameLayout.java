@@ -33,14 +33,26 @@ public class ItemFrameLayout extends FrameLayout implements ItemView, ScrollCont
 
     @Override
     public void reindexChildren() {
-        EditorChildren.reindex(this);
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof ItemView editorItem) {
+                editorItem.getBean().index = i;
+            }
+        }
     }
 
     @Override
     public void addView(View child, int index) {
-        // index counts editor widgets, not raw children (see EditorChildren).
-
-        super.addView(child, EditorChildren.insertionIndex(this, index));
+        int childCount = getChildCount();
+        if (index > childCount) {
+            super.addView(child);
+            return;
+        }
+        int insertIdx = 0;
+        while (insertIdx < childCount && getChildAt(insertIdx).getVisibility() != View.GONE) {
+            insertIdx++;
+        }
+        super.addView(child, index);
     }
 
     @Override
@@ -90,14 +102,16 @@ public class ItemFrameLayout extends FrameLayout implements ItemView, ScrollCont
     public void setChildScrollEnabled(boolean scrollEnabled) {
         for (int i = 0; i < getChildCount(); ++i) {
             View child = getChildAt(i);
-            if (child instanceof ScrollContainer container) {
-                container.setChildScrollEnabled(scrollEnabled);
+            if (child instanceof ScrollContainer) {
+                ((ScrollContainer) child).setChildScrollEnabled(scrollEnabled);
             }
-            if (child instanceof ItemHorizontalScrollView scrollView) {
-                scrollView.setScrollEnabled(scrollEnabled);
+
+            if (child instanceof ItemHorizontalScrollView) {
+                ((ItemHorizontalScrollView) child).setScrollEnabled(scrollEnabled);
             }
-            if (child instanceof ItemVerticalScrollView scrollView) {
-                scrollView.setScrollEnabled(scrollEnabled);
+
+            if (child instanceof ItemVerticalScrollView) {
+                ((ItemVerticalScrollView) child).setScrollEnabled(scrollEnabled);
             }
         }
     }
