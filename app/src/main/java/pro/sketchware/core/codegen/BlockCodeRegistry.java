@@ -4,13 +4,13 @@ import android.util.Pair;
 
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ViewBean;
-import pro.sketchware.util.IncludedViews;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.MoreblockSpecUtils;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.codegen.ComponentCodeGenerator;
@@ -28,16 +28,6 @@ public class BlockCodeRegistry {
     private static final Map<String, BlockCodeHandler> handlers = new HashMap<>(256);
 
     private static String getCustomViewAdapterTarget(String targetId) {
-        if (targetId.startsWith("binding.drawer.")) {
-            return targetId.substring("binding.drawer.".length());
-        }
-        if (targetId.startsWith("binding.")) {
-            return targetId.substring("binding.".length());
-        }
-        return targetId;
-    }
-    
-        private static String getCustomViewAdapterTarget(String targetId) {
         if (targetId.startsWith("binding.drawer.")) {
             return targetId.substring("binding.drawer.".length());
         }
@@ -77,7 +67,6 @@ public class BlockCodeRegistry {
         return String.format("%s.setAdapter(new %s(%s));", targetId,
                 ComponentCodeGenerator.getAdapterClassName(resolvedTarget, ctx.isViewBindingEnabled), dataSource);
     }
-
 
     static {
         registerCoreBlocks();
