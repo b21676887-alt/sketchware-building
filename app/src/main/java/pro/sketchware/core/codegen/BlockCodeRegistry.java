@@ -15,6 +15,7 @@ import pro.sketchware.util.MoreblockSpecUtils;
 import pro.sketchware.core.project.ClassInfo;
 import pro.sketchware.core.codegen.ComponentCodeGenerator;
 import pro.sketchware.core.project.ProjectDataManager;
+import pro.sketchware.core.project.ProjectDataStore;
 import pro.sketchware.core.project.SketchwareConstants;
 
 /**
@@ -44,10 +45,10 @@ public class BlockCodeRegistry {
         String resolvedTarget = getCustomViewAdapterTarget(targetId);
         if (ctx.buildConfig != null && ctx.buildConfig.sc_id != null && !ctx.buildConfig.sc_id.isEmpty()
                 && ctx.currentXmlName != null && !ctx.currentXmlName.isEmpty()) {
-            ProjectDataManager dataManager = ProjectDataManager.getProjectDataManager(ctx.buildConfig.sc_id);
-            ViewBean viewBean = dataManager.getViewBean(ctx.currentXmlName, resolvedTarget);
+            ProjectDataStore dataStore = ProjectDataManager.getProjectDataManager(ctx.buildConfig.sc_id);
+            ViewBean viewBean = dataStore.getViewBean(ctx.currentXmlName, resolvedTarget);
             if (viewBean == null) {
-                IncludedViews.Result included = IncludedViews.resolve(dataManager, ctx.currentXmlName);
+                IncludedViews.Result included = IncludedViews.resolve(dataStore, ctx.currentXmlName);
                 IncludedViews.Entry entry = included.findByReference(targetId, ctx.isViewBindingEnabled);
                 if (entry == null) {
                     entry = included.find(resolvedTarget);
