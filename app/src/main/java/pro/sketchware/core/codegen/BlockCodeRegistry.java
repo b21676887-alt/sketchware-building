@@ -4,6 +4,7 @@ import android.util.Pair;
 
 import pro.sketchware.beans.BlockBean;
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.util.IncludedViews;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,15 +36,37 @@ public class BlockCodeRegistry {
         }
         return targetId;
     }
+    
+        private static String getCustomViewAdapterTarget(String targetId) {
+        if (targetId.startsWith("binding.drawer.")) {
+            return targetId.substring("binding.drawer.".length());
+        }
+        if (targetId.startsWith("binding.")) {
+            return targetId.substring("binding.".length());
+        }
+        return targetId;
+    }
 
     private static String getCustomViewAdapterCode(String targetId, String dataSource, BlockInterpreter ctx) {
         if (targetId.isEmpty()) {
             return "";
         }
+        String resolvedTarget = getCustomViewAdapterTarget(targetId);
         if (ctx.buildConfig != null && ctx.buildConfig.sc_id != null && !ctx.buildConfig.sc_id.isEmpty()
                 && ctx.currentXmlName != null && !ctx.currentXmlName.isEmpty()) {
-            ViewBean viewBean = ProjectDataManager.getProjectDataManager(ctx.buildConfig.sc_id)
-                    .getViewBean(ctx.currentXmlName, getCustomViewAdapterTarget(targetId));
+            ProjectDataManager dataManager = ProjectDataManager.getProjectDataManager(ctx.buildConfig.sc_id);
+            ViewBean viewBean = dataManager.getViewBean(ctx.currentXmlName, resolvedTarget);
+            if (viewBean == null) {
+                IncludedViews.Result included = IncludedViews.resolve(dataManager, ctx.currentXmlName);
+                IncludedViews.Entry entry = included.findByReference(targetId, ctx.isViewBindingEnabled);
+                if (entry == null) {
+                    entry = included.find(resolvedTarget);
+                }
+                if (entry != null) {
+                    viewBean = entry.view;
+                    resolvedTarget = entry.id;
+                }
+            }
             if (viewBean != null) {
                 String customView = viewBean.customView;
                 if (customView == null || customView.isEmpty() || customView.equals("none")) {
@@ -51,10 +74,10 @@ public class BlockCodeRegistry {
                 }
             }
         }
-        String adapterTarget = getCustomViewAdapterTarget(targetId);
         return String.format("%s.setAdapter(new %s(%s));", targetId,
-                ComponentCodeGenerator.getAdapterClassName(adapterTarget, ctx.isViewBindingEnabled), dataSource);
+                ComponentCodeGenerator.getAdapterClassName(resolvedTarget, ctx.isViewBindingEnabled), dataSource);
     }
+
 
     static {
         registerCoreBlocks();

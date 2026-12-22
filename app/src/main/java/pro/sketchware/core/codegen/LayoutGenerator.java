@@ -408,7 +408,7 @@ public class LayoutGenerator {
         var injectHandler = new InjectAttributeHandler(viewBean);
         Set<String> toNotAdd = readAttributesToReplace(viewBean);
         int type = viewBean.type;
-        boolean isInclude = viewBean.isInclude() || "include".equalsIgnoreCase(convert);
+        boolean isInclude = IncludedViews.isInclude(viewBean) || "include".equalsIgnoreCase(convert);
 
         String xmlRootElement = isInclude
                 ? "include"
@@ -419,10 +419,16 @@ public class LayoutGenerator {
                         : convert.replace(" ", ""));
         XmlBuilder widgetTag = new XmlBuilder(xmlRootElement);
         if (isInclude) {
+            if (!toNotAdd.contains("android:id") && IncludedViews.hasXmlId(viewBean) && viewBean.id != null && !viewBean.id.isEmpty()) {
+                widgetTag.addAttribute("android", "id", "@+id/" + viewBean.id);
+            }
             if (!toNotAdd.contains("layout") && !injectHandler.contains("layout")) {
-                String targetLayout = (viewBean.customView != null && !viewBean.customView.isEmpty() && !"none".equalsIgnoreCase(viewBean.customView))
-                        ? (viewBean.customView.startsWith("@layout/") ? viewBean.customView : "@layout/" + viewBean.customView)
-                        : "@layout/" + viewBean.id;
+                String layoutName = IncludedViews.includedLayout(viewBean);
+                String targetLayout = !layoutName.isEmpty()
+                        ? "@layout/" + layoutName
+                        : ((viewBean.customView != null && !viewBean.customView.isEmpty() && !"none".equalsIgnoreCase(viewBean.customView))
+                                ? (viewBean.customView.startsWith("@layout/") ? viewBean.customView : "@layout/" + viewBean.customView)
+                                : "@layout/" + viewBean.id);
                 widgetTag.addAttribute("", "layout", targetLayout);
             }
         } else {

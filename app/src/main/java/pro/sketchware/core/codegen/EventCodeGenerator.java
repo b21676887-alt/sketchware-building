@@ -11,7 +11,9 @@ import pro.sketchware.beans.ViewBean;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import pro.sketchware.core.project.ProjectSettings;
 import pro.sketchware.core.codegen.ComponentExtraCode;
@@ -57,12 +59,18 @@ public class EventCodeGenerator {
             ViewBean fab = projectDataStore.getFabView(projectFileBean.getXmlName());
             views.add(fab);
         }
+        Set<String> registeredViewRefs = new HashSet<>();
         for (ViewBean view : views) {
-            viewEvents.add(new Event(this, isViewBindingEnabled ? "binding." + ViewBindingBuilder.generateParameterFromId(view.id) : view.id, view.getClassInfo(), isViewBindingEnabled));
+            String ref = isViewBindingEnabled ? "binding." + ViewBindingBuilder.generateParameterFromId(view.id) : view.id;
+            if (registeredViewRefs.add(ref)) {
+                viewEvents.add(new Event(this, ref, view.getClassInfo(), isViewBindingEnabled));
+            }
         }
         for (IncludedViews.Entry entry : includedViews.entries) {
             String reference = includedViews.reference(entry.id, isViewBindingEnabled);
-            viewEvents.add(new Event(this, reference, entry.view.getClassInfo(), isViewBindingEnabled));
+            if (registeredViewRefs.add(reference)) {
+                viewEvents.add(new Event(this, reference, entry.view.getClassInfo(), isViewBindingEnabled));
+            }
         }
 
         ArrayList<ComponentBean> components = projectDataStore.getComponents(projectFileBean.getJavaName());
