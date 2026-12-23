@@ -6,13 +6,12 @@ import pro.sketchware.beans.LayoutBean;
 import pro.sketchware.beans.TextBean;
 import pro.sketchware.beans.ViewBean;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import android.util.Log;
-import android.util.Pair;
 import android.view.Gravity;
-import android.view.View;
 import pro.sketchware.beans.ViewBeans;
 import pro.sketchware.util.AttributeConstants;
 import pro.sketchware.util.PropertiesUtil;
@@ -40,26 +39,8 @@ public class ViewBeanFactory {
 
     public void applyAttributes(Map<String, String> attributes) {
         Map<String, String> injectAttributes = new LinkedHashMap<>();
-        // Skip processing if the convert type is "include,"
-        // because LayoutGenerator doesn't generate all the attributes below.
-        // Instead, the `inject` property will handle the attributes.
         if ("include".equals(bean.convert)) {
-            StringBuilder injectProperty = new StringBuilder();
-            for (Map.Entry<String, String> entry : attributes.entrySet()) {
-                var attrName = entry.getKey();
-                var attrValue = entry.getValue();
-                // Skip this because ViewBeanParser has already handled it as the ID of the include for ViewBean.
-                if (attrName.equals("layout")) {
-                    continue;
-                }
-                injectProperty
-                        .append(attrName)
-                        .append("=\"")
-                        .append(attrValue)
-                        .append("\"")
-                        .append("\n");
-            }
-            bean.inject = injectProperty.toString().trim();
+            applyIncludeAttributes(attributes);
             return;
         }
 
@@ -166,9 +147,9 @@ public class ViewBeanFactory {
                     // Skip this since only progressbar have this attribute in ViewBean
                     continue;
                 }
-                // Skip and handle relative parent attributes separately
-                if (isRelativeAttr(attrName)) {
-                    bean.parentAttributes.put(attrName, parseReferName(attrValue, "/"));
+                // Skip and handle relative and constraint parent attributes separately
+                if (isRelativeAttr(attrName) || isConstraintAttr(attrName)) {
+                    ensureParentAttributes().put(attrName, parseReferName(attrValue, "/"));
                     continue;
                 }
                 if (attrName.equals("tools:listitem")) {
@@ -425,6 +406,24 @@ public class ViewBeanFactory {
             if (paddingBottom > -1) {
                 bean.paddingBottom = paddingBottom;
             }
+            int horizontal = getDimen("android:paddingHorizontal", attributes, injectAttributes);
+            if (horizontal > -1) {
+                bean.paddingLeft = horizontal;
+                bean.paddingRight = horizontal;
+            }
+            int vertical = getDimen("android:paddingVertical", attributes, injectAttributes);
+            if (vertical > -1) {
+                bean.paddingTop = vertical;
+                bean.paddingBottom = vertical;
+            }
+            int start = getDimen("android:paddingStart", attributes, injectAttributes);
+            if (start > -1 && paddingLeft < 0) {
+                bean.paddingLeft = start;
+            }
+            int end = getDimen("android:paddingEnd", attributes, injectAttributes);
+            if (end > -1 && paddingRight < 0) {
+                bean.paddingRight = end;
+            }
         }
 
         String contentPadding = attributes.getOrDefault("app:contentPadding", null);
@@ -492,6 +491,24 @@ public class ViewBeanFactory {
             if (marginBottom > -1) {
                 bean.marginBottom = marginBottom;
             }
+            int horizontal = getDimen("android:layout_marginHorizontal", attributes, injectAttributes);
+            if (horizontal > -1) {
+                bean.marginLeft = horizontal;
+                bean.marginRight = horizontal;
+            }
+            int vertical = getDimen("android:layout_marginVertical", attributes, injectAttributes);
+            if (vertical > -1) {
+                bean.marginTop = vertical;
+                bean.marginBottom = vertical;
+            }
+            int start = getDimen("android:layout_marginStart", attributes, injectAttributes);
+            if (start > -1 && marginLeft < 0) {
+                bean.marginLeft = start;
+            }
+            int end = getDimen("android:layout_marginEnd", attributes, injectAttributes);
+            if (end > -1 && marginRight < 0) {
+                bean.marginRight = end;
+            }
         }
     }
 
@@ -546,7 +563,7 @@ public class ViewBeanFactory {
         var textColor = attributes.getOrDefault("android:textColor", null);
         if (textColor != null) {
             if (PropertiesUtil.isHexColor(textColor)) {
-                bean.textColor = PropertiesUtil.parseColor(textColor);
+                bean.textColor = normalizeTextPropertyColor(PropertiesUtil.parseColor(textColor));
             } else if (textColor.startsWith("@color/") || textColor.startsWith("?")) {
                 bean.resTextColor = textColor;
             } else {
@@ -565,7 +582,7 @@ public class ViewBeanFactory {
                 var hintColor = attributes.getOrDefault("android:textColorHint", null);
                 if (hintColor != null) {
                     if (PropertiesUtil.isHexColor(hintColor)) {
-                        bean.hintColor = PropertiesUtil.parseColor(hintColor);
+                        bean.hintColor = normalizeTextPropertyColor(PropertiesUtil.parseColor(hintColor));
                     } else if (hintColor.startsWith("@color/") || hintColor.startsWith("?")) {
                         bean.resHintColor = hintColor;
                     } else {
@@ -609,7 +626,7 @@ public class ViewBeanFactory {
                                 case "actionDone" -> TextBean.IME_OPTION_DONE;
                                 default -> -1;
                             };
-                    if (value > 1) {
+                    if (value >= 0) {
                         bean.imeOption = value;
                     } else {
                         injectAttributes.put("android:imeOptions", imeOptions);
@@ -732,6 +749,59 @@ public class ViewBeanFactory {
         return -1;
     }
 
+    private void applyIncludeAttributes(Map<String, String> attributes) {
+        Map<String, String> injectAttributes = new LinkedHashMap<>();
+        var layoutBean = bean.layout;
+        for (String size : new String[]{"android:layout_width", "android:layout_height"}) {
+            String value = attributes.get(size);
+            if (value == null) continue;
+            String resolved = getEnum(size.substring("android:".length()), value, null);
+            if (resolved == null) resolved = resolveDimenSize(value);
+            if (resolved == null) {
+                injectAttributes.put(size, value);
+            } else {
+                try {
+                    int parsed = Integer.parseInt(resolved);
+                    if (size.endsWith("width")) {
+                        layoutBean.width = parsed;
+                    } else {
+                        layoutBean.height = parsed;
+                    }
+                } catch (NumberFormatException e) {
+                    injectAttributes.put(size, value);
+                }
+            }
+        }
+        applyMargin(attributes, injectAttributes);
+        for (Map.Entry<String, String> entry : attributes.entrySet()) {
+            String name = entry.getKey();
+            if (name.equals("android:id") || name.equals("layout")
+                    || name.equals("android:layout_width") || name.equals("android:layout_height")
+                    || name.startsWith("android:layout_margin")) {
+                continue;
+            }
+            if (isRelativeAttr(name) || isConstraintAttr(name)) {
+                ensureParentAttributes().put(name, parseReferName(entry.getValue(), "/"));
+            } else {
+                injectAttributes.put(name, entry.getValue());
+            }
+        }
+        StringBuilder injectProperty = new StringBuilder();
+        injectAttributes.forEach((key, value) -> injectProperty.append(key).append("=\"").append(value).append("\"\n"));
+        bean.inject = injectProperty.toString().trim();
+    }
+
+    private Map<String, String> ensureParentAttributes() {
+        if (bean.parentAttributes == null) {
+            bean.parentAttributes = new HashMap<>();
+        }
+        return bean.parentAttributes;
+    }
+
+    private boolean isConstraintAttr(String attr) {
+        return attr != null && attr.startsWith("app:layout_constraint");
+    }
+
     private boolean isRelativeAttr(String attr) {
         for (String relativeAttr : AttributeConstants.RELATIVE_ATTRIBUTES) {
             if (relativeAttr.equals(attr)) {
@@ -747,13 +817,14 @@ public class ViewBeanFactory {
 
     private String getEnum(String name, String value, String def) {
         Map<String, String> map = AttributeConstants.MAP_ATTR_ENUM.get(name);
-        assert map != null;
+        if (map == null) return def;
         if (map.containsKey(value)) return map.get(value);
         return def;
     }
 
     private boolean containsFlag(String name, String value) {
         Map<String, Integer> map = AttributeConstants.MAP_ATTR_FLAG.get(name);
+        if (map == null) return false;
         var flags = value.split("\\|");
         for (String flag : flags) {
             if (!map.containsKey(flag)) {
@@ -765,7 +836,7 @@ public class ViewBeanFactory {
 
     private String getFlag(String name, String value) {
         Map<String, Integer> map = AttributeConstants.MAP_ATTR_FLAG.get(name);
-        assert map != null;
+        if (map == null) return "-1";
 
         if (!value.contains("|")) {
             return String.valueOf(map.getOrDefault(value, -1));
@@ -801,5 +872,12 @@ public class ViewBeanFactory {
             }
         }
         return null;
+    }
+
+    private static int normalizeTextPropertyColor(int color) {
+        if (color != 0 && (color & 0xff000000) == 0) {
+            return color | 0xff000000;
+        }
+        return color;
     }
 }
