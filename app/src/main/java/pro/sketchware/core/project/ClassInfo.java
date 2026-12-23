@@ -81,6 +81,9 @@ public class ClassInfo {
                 break;
 
             case "View":
+                // Any View takes click listeners: View, Divider and Space widgets get onClick and onLongClick
+
+                classInfos = "View.Clickable";
                 break;
 
             case "TextView":
@@ -145,6 +148,18 @@ public class ClassInfo {
 
             case "RelativeLayout":
                 classInfos = "View.Clickable.ViewGroup.RelativeLayout";
+                break;
+
+            case "ConstraintLayout":
+                classInfos = "View.Clickable.ViewGroup.ConstraintLayout";
+                break;
+
+            case "FrameLayout":
+                classInfos = "View.Clickable.ViewGroup.FrameLayout";
+                break;
+
+            case "Include":
+                classInfos = "Include";
                 break;
 
             case "ScrollView":
