@@ -72,6 +72,7 @@ import pro.sketchware.util.IncludedViews;
 import pro.sketchware.util.InjectAttributes;
 import pro.sketchware.util.LogUtil;
 import pro.sketchware.util.ProjectFile;
+import pro.sketchware.util.ProjectStrings;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.util.ThemeUtils;
 import pro.sketchware.util.UI;
@@ -358,7 +359,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         if (scId == null || xmlName == null) return;
         for (ViewBean bean : ProjectDataManager.getProjectDataManager(scId).getViews(xmlName)) {
             if (bean.text == null) continue;
-            if (pro.sketchware.util.ProjectStrings.isReference(bean.text.text) || pro.sketchware.util.ProjectStrings.isReference(bean.text.hint)) {
+            if (ProjectStrings.isReference(bean.text.text) || ProjectStrings.isReference(bean.text.hint)) {
                 if (viewPane.findItemViewByTag(bean.id) != null) viewPane.updateView(bean);
             }
         }
@@ -542,6 +543,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                                     String mappedParent = idMappings.get(next.parent);
                                     if (mappedParent != null) next.parent = mappedParent;
                                 }
+                                ProjectStrings.externalize(scId, next);
                                 ProjectDataManager.getProjectDataManager(scId).addView(xmlName, next);
                             }
                             setSelectedItem(addViews(widgetViews, true), true);
@@ -550,6 +552,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                         ViewBean bean = icon.getBean();
                         bean.id = icon instanceof IconPreset preset ? generateWidgetId(preset.getPreset().idPrefix) : generateWidgetId(bean);
                         if (viewPane.updateViewBeanProperties(bean, (int) motionEvent.getRawX(), (int) motionEvent.getRawY())) {
+                            ProjectStrings.externalize(scId, bean);
                             ProjectDataManager.getProjectDataManager(scId).addView(xmlName, bean);
                             if (bean.type == ViewBean.VIEW_TYPE_WIDGET_BUTTON && projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
                                 ProjectDataManager.getProjectDataManager(scId).addEvent(projectFileBean.getJavaName(), EventBean.EVENT_TYPE_VIEW, bean.type, bean.id, "onClick");

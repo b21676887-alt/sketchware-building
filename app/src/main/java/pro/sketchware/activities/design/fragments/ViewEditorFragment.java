@@ -50,6 +50,7 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import pro.sketchware.util.Helper;
 import pro.sketchware.util.IncludedViews;
+import pro.sketchware.util.ProjectStrings;
 import pro.sketchware.R;
 import pro.sketchware.util.SketchwareUtil;
 import pro.sketchware.activities.editor.view.palette.WidgetsCreatorManager;
@@ -657,6 +658,8 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                 importedViews.add(bean);
             }
 
+            ProjectStrings.externalize(sc_id, importedViews);
+
             for (ViewBean bean : importedViews) {
                 projectData().addView(fileName, bean);
             }
@@ -675,9 +678,11 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
             SketchwareUtil.toast(msg);
         }
     }
+
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        ProjectStrings.addListener(stringsListener);
         new ViewModelProvider(requireActivity())
                 .get(DesignEditorViewModel.class)
                 .activeProjectFile()
@@ -687,6 +692,12 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
                     }
                 });
         invalidateOptionsMenu();
+    }
+
+    @Override
+    public void onDestroyView() {
+        ProjectStrings.removeListener(stringsListener);
+        super.onDestroyView();
     }
 
     @Override
@@ -741,4 +752,10 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
             viewProperty.saveProperties();
         }
     }
+
+    private final ProjectStrings.Listener stringsListener = changedScId -> {
+        if (viewEditor != null && projectFileBean != null && changedScId.equals(sc_id)) {
+            viewEditor.refreshStringTexts();
+        }
+    };
 }
