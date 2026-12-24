@@ -639,7 +639,7 @@ public class LayoutGenerator {
     }
 
     private boolean isFrameLayoutParent(ViewBean viewBean) {
-        if (viewBean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_FRAME
+        if (viewBean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT
                 || viewBean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW) {
             return true;
         }
@@ -648,7 +648,7 @@ public class LayoutGenerator {
         }
         for (ViewBean candidate : views) {
             if (viewBean.parent.equals(candidate.id)) {
-                if (candidate.type == ViewBeans.VIEW_TYPE_LAYOUT_FRAME
+                if (candidate.type == ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT
                         || candidate.type == ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW) {
                     return true;
                 }
