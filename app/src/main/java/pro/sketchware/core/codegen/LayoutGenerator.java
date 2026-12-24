@@ -208,7 +208,7 @@ public class LayoutGenerator {
                 if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB)) {
                     writeFabView(rootLayout, fab);
                 }
-                if (fab.type == ViewBeans.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW) {
+                if (fab != null && fab.type == ViewBeans.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW) {
                     writeWidget(rootLayout, fab);
                 }
                 if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
@@ -409,6 +409,7 @@ public class LayoutGenerator {
         Set<String> toNotAdd = readAttributesToReplace(viewBean);
         int type = viewBean.type;
         boolean isInclude = IncludedViews.isInclude(viewBean) || "include".equalsIgnoreCase(convert);
+        boolean modernInclude = type == ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE;
 
         String xmlRootElement = isInclude
                 ? "include"
@@ -572,7 +573,7 @@ public class LayoutGenerator {
         }
         addCommonAttributes(widgetTag, viewBean);
         int parentViewType = viewBean.parentType;
-        if (!isInclude) {
+        if (!"include".equalsIgnoreCase(convert) || modernInclude) {
             if (parentViewType == ViewBean.VIEW_TYPE_LAYOUT_LINEAR) {
                 writeLayoutGravity(widgetTag, viewBean);
                 int weight = viewBean.layout.weight;
@@ -580,6 +581,9 @@ public class LayoutGenerator {
                     widgetTag.addAttribute("android", "layout_weight", String.valueOf(weight));
                 }
             } else if (parentViewType == ViewBean.VIEW_TYPE_LAYOUT_HSCROLLVIEW || parentViewType == ViewBean.VIEW_TYPE_LAYOUT_VSCROLLVIEW) {
+                writeLayoutGravity(widgetTag, viewBean);
+            } else if (isFrameLayoutParent(viewBean)) {
+                // CardView, FrameLayout and other FrameLayout subclasses position children with layout_gravity.
                 writeLayoutGravity(widgetTag, viewBean);
             }
         }
@@ -632,6 +636,27 @@ public class LayoutGenerator {
             }
         }
         xmlTag.addChildNode(widgetTag);
+    }
+
+    private boolean isFrameLayoutParent(ViewBean viewBean) {
+        if (viewBean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_FRAME
+                || viewBean.parentType == ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW) {
+            return true;
+        }
+        if (viewBean.parent == null || viewBean.parent.isEmpty() || "root".equals(viewBean.parent) || views == null) {
+            return false;
+        }
+        for (ViewBean candidate : views) {
+            if (viewBean.parent.equals(candidate.id)) {
+                if (candidate.type == ViewBeans.VIEW_TYPE_LAYOUT_FRAME
+                        || candidate.type == ViewBeans.VIEW_TYPE_LAYOUT_CARDVIEW) {
+                    return true;
+                }
+                ClassInfo classInfo = candidate.getClassInfo();
+                return classInfo != null && classInfo.matchesType("FrameLayout");
+            }
+        }
+        return false;
     }
 
     private void writeFabView(XmlBuilder xmlTag, ViewBean viewBean) {
@@ -1326,7 +1351,7 @@ public class LayoutGenerator {
             XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
             factory.setNamespaceAware(true);
             XmlPullParser parser = factory.newPullParser();
-            parser.setInput(new StringReader("<tag xmlns:android=\"http://schemas.android.com/apk/res/android\" " +
+            parser.setInput(new StringReader("<tag xmlns:android=\"http://schemas.android.com/res/android\" " +
                     "xmlns:app=\"http://schemas.android.com/apk/res-auto\" " +
                     "xmlns:tools=\"http://schemas.android.com/tools\"" +
                     viewBean.inject + "></tag>"));
