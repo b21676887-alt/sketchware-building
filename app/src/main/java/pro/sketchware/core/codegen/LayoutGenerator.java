@@ -68,6 +68,8 @@ import pro.sketchware.util.xml.XmlBuilder;
 public class LayoutGenerator {
 
     private static final ConcurrentHashMap<String, Pattern> attrPatternCache = new ConcurrentHashMap<>();
+    private static final Pattern CONSTRAINT_REFERENCE =
+            Pattern.compile("app:layout_constraint(Left|Right|Top|Bottom|Start|End|Baseline)_to(Left|Right|Top|Bottom|Start|End|Baseline)Of");
 
     private final BuildConfig buildConfig;
     private final InjectRootLayoutManager rootManager;
@@ -408,8 +410,12 @@ public class LayoutGenerator {
         var injectHandler = new InjectAttributeHandler(viewBean);
         Set<String> toNotAdd = readAttributesToReplace(viewBean);
         int type = viewBean.type;
-        boolean isInclude = IncludedViews.isInclude(viewBean) || "include".equalsIgnoreCase(convert);
         boolean modernInclude = type == ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE;
+        if (modernInclude && !injectHandler.contains("layout")) {
+            // An include whose layout wasn't chosen yet would point at a missing resource.
+            return;
+        }
+        boolean isInclude = modernInclude || IncludedViews.isInclude(viewBean) || "include".equalsIgnoreCase(convert);
 
         String xmlRootElement = isInclude
                 ? "include"
@@ -419,7 +425,16 @@ public class LayoutGenerator {
                                 : viewBean.getClassInfo().getClassName())
                         : convert.replace(" ", ""));
         XmlBuilder widgetTag = new XmlBuilder(xmlRootElement);
-        if (isInclude) {
+        if (modernInclude) {
+            // <include> accepts an id and layout_* parameters; width and height must both be set for
+            // the other layout parameters (margins, rules, constraints) to apply.
+            if (!toNotAdd.contains("android:id")) {
+                widgetTag.addAttribute("android", "id", "@+id/" + viewBean.id);
+            }
+            widgetTag.addAttribute("android", "layout_width", sizeValue(viewBean.layout.width));
+            widgetTag.addAttribute("android", "layout_height", sizeValue(viewBean.layout.height));
+            writeLayoutMargin(widgetTag, viewBean);
+        } else if (isInclude) {
             if (!toNotAdd.contains("android:id") && IncludedViews.hasXmlId(viewBean) && viewBean.id != null && !viewBean.id.isEmpty()) {
                 widgetTag.addAttribute("android", "id", "@+id/" + viewBean.id);
             }
@@ -446,11 +461,11 @@ public class LayoutGenerator {
                     case ViewBean.VIEW_TYPE_WIDGET_SWITCH:
                     case ViewBean.VIEW_TYPE_WIDGET_SEEKBAR:
                     case ViewBean.VIEW_TYPE_WIDGET_CALENDARVIEW:
-                    case ViewBeans.VIEW_TYPE_WIDGET_RADIOBUTTON:
-                    case ViewBeans.VIEW_TYPE_WIDGET_SEARCHVIEW:
-                    case ViewBeans.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW:
-                    case ViewBeans.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW:
-                    case ViewBeans.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW:
+                    case ViewBean.VIEW_TYPE_WIDGET_RADIOBUTTON:
+                    case ViewBean.VIEW_TYPE_WIDGET_SEARCHVIEW:
+                    case ViewBean.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW:
+                    case ViewBean.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW:
+                    case ViewBean.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW:
                         if (!isIncludedOnlyCustomView()
                                 && !hasAttr("focusable", viewBean)
                                 && !toNotAdd.contains("android:focusable")
@@ -604,11 +619,18 @@ public class LayoutGenerator {
                 int colon = key.indexOf(':');
                 String ns = colon > 0 ? key.substring(0, colon) : "";
                 String attr = colon > 0 ? key.substring(colon + 1) : key;
-                boolean isIdRef = RELATIVE_ID_ATTRIBUTES.contains(key) || attr.contains("_to");
-                String formatted = (isIdRef && !"parent".equals(value) && !value.startsWith("@"))
-                        ? "@id/" + value
-                        : value;
-                widgetTag.addAttribute(ns, attr, formatted);
+                boolean isIdRef = RELATIVE_ID_ATTRIBUTES.contains(key) || CONSTRAINT_REFERENCE.matcher(key).matches();
+                if (isIdRef) {
+                    String target = value.startsWith("@") ? value.substring(value.indexOf('/') + 1) : value;
+                    if ("parent".equals(target) && !RELATIVE_ID_ATTRIBUTES.contains(key)) {
+                        widgetTag.addAttribute(ns, attr, "parent");
+                    } else if (hasView(target)) {
+                        widgetTag.addAttribute(ns, attr, "@id/" + target);
+                    }
+                    // A rule pointing at a deleted widget would make aapt2 fail; it's dropped instead.
+                } else {
+                    widgetTag.addAttribute(ns, attr, value);
+                }
             });
         }
 
@@ -636,6 +658,20 @@ public class LayoutGenerator {
             }
         }
         xmlTag.addChildNode(widgetTag);
+    }
+
+    private boolean hasView(String id) {
+        if (views == null || id == null) return false;
+        for (ViewBean bean : views) {
+            if (id.equals(bean.id)) return true;
+        }
+        return false;
+    }
+
+    private static String sizeValue(int size) {
+        if (size == ViewGroup.LayoutParams.MATCH_PARENT) return "match_parent";
+        if (size == ViewGroup.LayoutParams.WRAP_CONTENT) return "wrap_content";
+        return size + "dp";
     }
 
     private boolean isFrameLayoutParent(ViewBean viewBean) {

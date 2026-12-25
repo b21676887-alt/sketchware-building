@@ -90,6 +90,10 @@ public class XmlLayoutParser {
         TAG_TO_TYPE.put("OTPView", ViewBeans.VIEW_TYPE_WIDGET_OTPVIEW);
         TAG_TO_TYPE.put("CodeView", ViewBeans.VIEW_TYPE_WIDGET_CODEVIEW);
         TAG_TO_TYPE.put("RecyclerView", ViewBeans.VIEW_TYPE_WIDGET_RECYCLERVIEW);
+        TAG_TO_TYPE.put("FrameLayout", ViewBeans.VIEW_TYPE_LAYOUT_FRAMELAYOUT);
+        TAG_TO_TYPE.put("ConstraintLayout", ViewBeans.VIEW_TYPE_LAYOUT_CONSTRAINTLAYOUT);
+        TAG_TO_TYPE.put("Include", ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE);
+        TAG_TO_TYPE.put("View", ViewBeans.VIEW_TYPE_WIDGET_VIEW);
     }
 
     /**

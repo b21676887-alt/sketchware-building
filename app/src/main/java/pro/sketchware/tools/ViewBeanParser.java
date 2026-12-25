@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 
 import pro.sketchware.beans.ViewBean;
+import pro.sketchware.beans.ViewBeans;
 
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
@@ -183,7 +184,9 @@ public class ViewBeanParser {
                         break;
                     }
                     var className = getNameFromTag(name);
-                    int type = getViewTypeByClassName(name);
+                    int type = className.equals("include")
+                            ? ViewBeans.VIEW_TYPE_LAYOUT_INCLUDE
+                            : getViewTypeByClassName(name);
 
                     // Get view ID, either from attributes or generate a unique ID
                     String attrId = parser.getAttributeValue(null, "android:id");
@@ -191,15 +194,6 @@ public class ViewBeanParser {
                             attrId != null && !ids.contains(parseReferName(attrId, "/"))
                                     ? parseReferName(attrId, "/")
                                     : generateUniqueId(ids, type, className);
-
-                    // Special case for 'include' tag with layout reference, treated as ID in
-                    // ViewBean
-                    if (className.equals("include")) {
-                        String layout = parser.getAttributeValue(null, "layout");
-                        if (layout != null) {
-                            id = parseReferName(layout, "/");
-                        }
-                    }
 
                     ViewBean bean = new ViewBean(id, type);
 

@@ -33,15 +33,12 @@ import com.google.android.material.color.MaterialColors;
 
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
-import java.util.HashSet;
 import java.util.HashMap;
-import java.util.Set;
 
-import pro.sketchware.core.codegen.LayoutGenerator;
+import pro.sketchware.editor.event.ViewEventCatalog;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.graphics.AnimationUtil;
 import pro.sketchware.core.project.ProjectDataManager;
-import pro.sketchware.core.project.BuildConfig;
 import pro.sketchware.util.UIHelper;
 import pro.sketchware.core.codegen.EventRegistry;
 import pro.sketchware.activities.design.fragments.EventListFragment;
@@ -92,30 +89,6 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         }
     }
 
-    private void addViewEvents(ViewBean view, LayoutGenerator layoutGenerator, Set<String> existingEvents, ArrayList<EventBean> targetList, int eventType, String targetIdPrefix) {
-        if (view == null) {
-            return;
-        }
-        Set<String> toNotAdd = layoutGenerator.readAttributesToReplace(view);
-        if (toNotAdd.contains("android:id")) {
-            return;
-        }
-        String targetId = targetIdPrefix + view.id;
-        for (String viewEvent : EventRegistry.getEventsForClass(view.getClassInfo())) {
-            boolean exists;
-            if (viewEvent.equals("onBindCustomView") && (view.customView == null
-                    || view.customView.isEmpty()
-                    || view.customView.equals("none"))) {
-                exists = true;
-            } else {
-                exists = existingEvents.contains(targetId + "\n" + viewEvent);
-            }
-            if (!exists) {
-                targetList.add(new EventBean(eventType, view.type, targetId, viewEvent));
-            }
-        }
-    }
-
     private void initialize() {
         addableEtcEvents.clear();
         addableActivityEvents.clear();
@@ -131,26 +104,19 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         String javaName = projectFile.getJavaName();
         String xmlName = projectFile.getXmlName();
         ArrayList<EventBean> existingEvents = projectDataManager.getEvents(javaName);
-        Set<String> existingActivityEvents = new HashSet<>();
-        Set<String> existingViewEvents = new HashSet<>();
-        Set<String> existingComponentEvents = new HashSet<>();
-        Set<String> existingDrawerViewEvents = new HashSet<>();
-        for (EventBean existingEvent : existingEvents) {
-            String key = existingEvent.targetId + "\n" + existingEvent.eventName;
-            if (existingEvent.eventType == EventBean.EVENT_TYPE_ACTIVITY) {
-                existingActivityEvents.add(existingEvent.eventName);
-            } else if (existingEvent.eventType == EventBean.EVENT_TYPE_VIEW) {
-                existingViewEvents.add(key);
-            } else if (existingEvent.eventType == EventBean.EVENT_TYPE_COMPONENT) {
-                existingComponentEvents.add(key);
-            } else if (existingEvent.eventType == EventBean.EVENT_TYPE_DRAWER_VIEW) {
-                existingDrawerViewEvents.add(key);
-            }
-        }
-        LayoutGenerator layoutGenerator = new LayoutGenerator(new BuildConfig(), projectFile);
 
         for (var activityEvent : EventRegistry.getAllActivityEvents()) {
-            if (!existingActivityEvents.contains(activityEvent)) {
+            boolean exists = false;
+            if (existingEvents != null) {
+                for (var existingEvent : existingEvents) {
+                    if (existingEvent.eventType == EventBean.EVENT_TYPE_ACTIVITY
+                            && activityEvent.equals(existingEvent.eventName)) {
+                        exists = true;
+                        break;
+                    }
+                }
+            }
+            if (!exists) {
                 addableActivityEvents.add(new EventBean(EventBean.EVENT_TYPE_ACTIVITY, 0, activityEvent, activityEvent));
             }
         }
@@ -158,16 +124,26 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         ArrayList<ComponentBean> components = projectDataManager.getComponents(javaName);
         if (views != null) {
             for (ViewBean view : views) {
-                addViewEvents(view, layoutGenerator, existingViewEvents, addableViewEvents, EventBean.EVENT_TYPE_VIEW, "");
+                addableViewEvents.addAll(ViewEventCatalog.addable(sc_id, projectFile, view, EventBean.EVENT_TYPE_VIEW));
             }
         }
         for (IncludedViews.Entry entry : IncludedViews.resolve(projectDataManager, xmlName).entries) {
-            addViewEvents(entry.view, layoutGenerator, existingViewEvents, addableViewEvents, EventBean.EVENT_TYPE_VIEW, "");
+            addableViewEvents.addAll(ViewEventCatalog.addable(sc_id, projectFile, entry.view, EventBean.EVENT_TYPE_VIEW));
         }
         if (components != null) {
             for (ComponentBean component : components) {
                 for (String componentEvent : EventRegistry.getComponentEventsForClass(component.getClassInfo())) {
-                    boolean exists = existingComponentEvents.contains(component.componentId + "\n" + componentEvent);
+                    boolean exists = false;
+                    if (existingEvents != null) {
+                        for (var existingEvent : existingEvents) {
+                            if (existingEvent.eventType == EventBean.EVENT_TYPE_COMPONENT
+                                    && component.componentId.equals(existingEvent.targetId)
+                                    && componentEvent.equals(existingEvent.eventName)) {
+                                exists = true;
+                                break;
+                            }
+                        }
+                    }
                     if (!exists) {
                         addableComponentEvents.add(new EventBean(EventBean.EVENT_TYPE_COMPONENT, component.type, component.componentId, componentEvent));
                     }
@@ -176,23 +152,21 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         }
         ViewBean fab;
         if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_FAB) && (fab = projectDataManager.getFabView(xmlName)) != null) {
-            for (String fabEvent : EventRegistry.getEventsForClass(fab.getClassInfo())) {
-                boolean exists = existingViewEvents.contains(fab.id + "\n" + fabEvent);
-                if (!exists) {
-                    addableViewEvents.add(new EventBean(EventBean.EVENT_TYPE_VIEW, fab.type, fab.id, fabEvent));
-                }
-            }
+            addableViewEvents.addAll(ViewEventCatalog.addable(sc_id, projectFile, fab, EventBean.EVENT_TYPE_VIEW));
         }
         if (projectFile.hasActivityOption(ProjectFileBean.OPTION_ACTIVITY_DRAWER)) {
             String drawerXmlName = projectFile.getDrawerXmlName();
             ArrayList<ViewBean> drawerViews = projectDataManager.getViews(drawerXmlName);
             if (drawerViews != null) {
                 for (ViewBean drawerView : drawerViews) {
-                    addViewEvents(drawerView, layoutGenerator, existingDrawerViewEvents, addableDrawerViewEvents, EventBean.EVENT_TYPE_DRAWER_VIEW, "");
+                    addableDrawerViewEvents.addAll(ViewEventCatalog.addable(sc_id, projectFile, drawerView, EventBean.EVENT_TYPE_DRAWER_VIEW));
                 }
             }
             for (IncludedViews.Entry entry : IncludedViews.resolve(projectDataManager, drawerXmlName).entries) {
-                addViewEvents(entry.view, layoutGenerator, existingDrawerViewEvents, addableDrawerViewEvents, EventBean.EVENT_TYPE_DRAWER_VIEW, "_drawer_");
+                for (EventBean eventBean : ViewEventCatalog.addable(sc_id, projectFile, entry.view, EventBean.EVENT_TYPE_DRAWER_VIEW)) {
+                    eventBean.targetId = "_drawer_" + eventBean.targetId;
+                    addableDrawerViewEvents.add(eventBean);
+                }
             }
         }
         int selectedCategory = categoryAdapter.lastSelectedCategory == -1 ? categoryIndex : categoryAdapter.lastSelectedCategory;

@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 
 import pro.sketchware.core.callback.EventSelectedCallback;
+import pro.sketchware.editor.event.ViewEventCatalog;
 import pro.sketchware.util.SketchToast;
 import pro.sketchware.core.project.ProjectDataManager;
 import pro.sketchware.core.codegen.EventRegistry;
@@ -61,22 +62,14 @@ public class ViewEvents extends LinearLayout {
         this.sc_id = sc_id;
         this.projectFileBean = projectFileBean;
 
-        String[] viewEvents = EventRegistry.getEventsForClass(viewBean.getClassInfo());
         events.clear();
-
-        ArrayList<EventBean> alreadyAddedEvents = ProjectDataManager.getProjectDataManager(sc_id).getEvents(projectFileBean.getJavaName());
-        for (String event : viewEvents) {
-            boolean eventAlreadyInActivity = false;
-            for (EventBean bean : alreadyAddedEvents) {
-                if (bean.eventType == EventBean.EVENT_TYPE_VIEW && viewBean.id.equals(bean.targetId) && event.equals(bean.eventName)) {
-                    eventAlreadyInActivity = true;
-                    break;
-                }
-            }
-
-            if (!event.equals("onBindCustomView") || !viewBean.customView.isEmpty() && !viewBean.customView.equals("none")) {
-                EventBean eventBean = new EventBean(EventBean.EVENT_TYPE_VIEW, viewBean.type, viewBean.id, event);
-                eventBean.isSelected = eventAlreadyInActivity;
+        int eventType = projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER
+                ? EventBean.EVENT_TYPE_DRAWER_VIEW : EventBean.EVENT_TYPE_VIEW;
+        if (projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY
+                || projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_DRAWER) {
+            for (String event : ViewEventCatalog.eventNames(projectFileBean, viewBean)) {
+                EventBean eventBean = new EventBean(eventType, viewBean.type, viewBean.id, event);
+                eventBean.isSelected = ViewEventCatalog.isAdded(sc_id, projectFileBean, viewBean, event, eventType);
                 events.add(eventBean);
             }
         }
