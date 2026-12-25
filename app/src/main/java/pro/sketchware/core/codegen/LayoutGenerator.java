@@ -461,11 +461,11 @@ public class LayoutGenerator {
                     case ViewBean.VIEW_TYPE_WIDGET_SWITCH:
                     case ViewBean.VIEW_TYPE_WIDGET_SEEKBAR:
                     case ViewBean.VIEW_TYPE_WIDGET_CALENDARVIEW:
-                    case ViewBean.VIEW_TYPE_WIDGET_RADIOBUTTON:
-                    case ViewBean.VIEW_TYPE_WIDGET_SEARCHVIEW:
-                    case ViewBean.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW:
-                    case ViewBean.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW:
-                    case ViewBean.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW:
+                    case ViewBeans.VIEW_TYPE_WIDGET_RADIOBUTTON:
+                    case ViewBeans.VIEW_TYPE_WIDGET_SEARCHVIEW:
+                    case ViewBeans.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW:
+                    case ViewBeans.VIEW_TYPE_WIDGET_MULTIAUTOCOMPLETETEXTVIEW:
+                    case ViewBeans.VIEW_TYPE_LAYOUT_BOTTOMNAVIGATIONVIEW:
                         if (!isIncludedOnlyCustomView()
                                 && !hasAttr("focusable", viewBean)
                                 && !toNotAdd.contains("android:focusable")
