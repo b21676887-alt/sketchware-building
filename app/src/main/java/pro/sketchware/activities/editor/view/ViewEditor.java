@@ -6,14 +6,20 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PointF;
 import android.graphics.Typeface;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.AttributeSet;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -22,15 +28,21 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.EditText;
+import android.widget.CheckBox;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import androidx.annotation.StringRes;
+import androidx.annotation.NonNull;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.slider.Slider;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -139,9 +151,106 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private boolean freeMoving;
     private float freeMoveBaseX;
     private float freeMoveBaseY;
+    private FrameLayout previewSurface;
+    private ScaleGestureDetector previewScaleDetector;
+    private float previewZoom = 1f;
+    private float previewPanX;
+    private float previewPanY;
+    private float previewBaseX;
+    private float previewBaseY;
+    private int previewWidthDp = 360;
+    private int previewHeightDp = 800;
+    private boolean previewFrameEnabled;
+    private boolean previewGridEnabled = true;
+    private int previewTheme;
+    private boolean previewFullscreen;
+    private boolean previewPaletteVisibleBeforeFullscreen;
+    private boolean previewPanning;
+    private boolean previewPinching;
+    private boolean previewGestureStarted;
+    private float previewLastPanX;
+    private float previewLastPanY;
+    private int previewBaseWidth;
+    private int previewBaseHeight;
+    private View previewTools;
+    private TextView zoomPercentView;
+    private boolean zoomLocked;
 
     public ViewEditor(Context context) {
         this(context, null);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            previewPinching = false;
+            previewGestureStarted = isWithinPreviewSurface(event) && !isInsidePreviewTools(event);
+            previewPanning = isWithinPreviewSurface(event) && isOutsideDeviceFrame(event)
+                    && !isInsidePreviewTools(event);
+            previewLastPanX = event.getRawX();
+            previewLastPanY = event.getRawY();
+            if (previewPanning && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+        }
+
+        if (previewGestureStarted && !zoomLocked) {
+            previewScaleDetector.onTouchEvent(event);
+        }
+        if (previewGestureStarted && !zoomLocked && action == MotionEvent.ACTION_POINTER_DOWN
+                && event.getPointerCount() > 1) {
+            previewPinching = true;
+            previewPanning = false;
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        }
+
+        if (previewPinching) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                previewPinching = false;
+                previewGestureStarted = false;
+            }
+            return true;
+        }
+
+        if (previewPanning) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                updateCanvasPan(event.getRawX() - previewLastPanX, event.getRawY() - previewLastPanY);
+                previewLastPanX = event.getRawX();
+                previewLastPanY = event.getRawY();
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                previewPanning = false;
+                previewGestureStarted = false;
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            previewGestureStarted = false;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private boolean isWithinPreviewSurface(MotionEvent event) {
+        int[] location = new int[2];
+        previewSurface.getLocationOnScreen(location);
+        float x = event.getRawX();
+        float y = event.getRawY();
+        return x >= location[0] && x <= location[0] + previewSurface.getWidth()
+                && y >= location[1] && y <= location[1] + previewSurface.getHeight();
+    }
+
+    private boolean isInsidePreviewTools(MotionEvent event) {
+        if (previewTools == null || previewTools.getVisibility() != View.VISIBLE) return false;
+        int[] location = new int[2];
+        previewTools.getLocationOnScreen(location);
+        float x = event.getRawX();
+        float y = event.getRawY();
+        return x >= location[0] && x <= location[0] + previewTools.getWidth()
+                && y >= location[1] && y <= location[1] + previewTools.getHeight();
     }
 
     public ViewEditor(Context context, AttributeSet attrs) {
@@ -621,10 +730,28 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         deleteIcon = findViewById(R.id.icon_delete);
         deleteText = findViewById(R.id.text_delete);
         deleteView = findViewById(R.id.delete_view);
-        FrameLayout shape = findViewById(R.id.shape);
-        shape.setVisibility(View.GONE);
+        previewSurface = findViewById(R.id.shape);
+        previewSurface.setVisibility(View.GONE);
         findViewById(R.id.layout_palette).setVisibility(View.GONE);
         paletteGroup = findViewById(R.id.palette_group);
+        previewTools = findViewById(R.id.preview_tools);
+        zoomPercentView = findViewById(R.id.preview_zoom_percent);
+        previewScaleDetector = new ScaleGestureDetector(context,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(ScaleGestureDetector detector) {
+                        adjustPreviewZoom(detector.getScaleFactor());
+                        return true;
+                    }
+                });
+        findViewById(R.id.preview_zoom_out).setOnClickListener(v -> stepPreviewZoom(-0.1f));
+        findViewById(R.id.preview_zoom_in).setOnClickListener(v -> stepPreviewZoom(0.1f));
+        zoomPercentView.setOnClickListener(v -> resetPreviewZoom());
+        zoomPercentView.setOnLongClickListener(v -> {
+            showPreviewZoomDialog();
+            return true;
+        });
+        findViewById(R.id.preview_canvas_settings).setOnClickListener(v -> showCanvasSettings());
 
         addPaletteGroupItems();
 
@@ -638,7 +765,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         screenContainer.setOrientation(LinearLayout.VERTICAL);
         screenContainer.setGravity(Gravity.CENTER);
         screenContainer.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, displayHeight));
-        shape.addView(screenContainer);
+        previewSurface.addView(screenContainer);
 
         bgStatus = new LinearLayout(context);
         bgStatus.setBackgroundColor(ContextCompat.getColor(context, R.color.editor_statusbar_bg));
@@ -658,7 +785,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         imgPhoneTopBg.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         imgPhoneTopBg.setScaleType(ImageView.ScaleType.FIT_END);
         bgStatus.addView(imgPhoneTopBg);
-        shape.addView(bgStatus);
+        previewSurface.addView(bgStatus);
 
         toolbar = new LinearLayout(context);
         toolbar.setBackgroundColor(ContextCompat.getColor(context, R.color.editor_toolbar_bg));
@@ -675,12 +802,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         tvToolbar.setText(Helper.getResString(R.string.editor_preview_toolbar));
         tvToolbar.setTypeface(null, Typeface.BOLD);
         toolbar.addView(tvToolbar);
-        shape.addView(toolbar);
+        previewSurface.addView(toolbar);
 
         viewPane = new ViewPane(getContext());
         viewPane.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, displayHeight));
         viewPane.setOnTouchListener(this);
-        shape.addView(viewPane);
+        previewSurface.addView(viewPane);
         viewPane.getRelationsOverlay().setCallback(this::applyRelationChange);
 
         vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
@@ -698,6 +825,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         colorErrorContainer = ThemeUtils.getColor(deleteView, R.attr.colorErrorContainer);
         colorError = ThemeUtils.getColor(deleteView, R.attr.colorOnErrorContainer);
 
+        loadPreviewSettings(context);
         initialDeleteViewUi();
     }
 
@@ -931,63 +1059,426 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         onSelectionChanged();
     }
 
-    private void updateLayoutPreview() {
-        View shape = findViewById(R.id.shape);
-        if (shape != null && shape.getVisibility() != View.VISIBLE) shape.setVisibility(View.VISIBLE);
+    private void loadPreviewSettings(Context context) {
+        android.content.SharedPreferences preferences = context.getSharedPreferences("design_preview", Context.MODE_PRIVATE);
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0f) density = 1f;
+        previewWidthDp = preferences.getInt("width", Math.max(240, Math.round(getResources().getDisplayMetrics().widthPixels / density)));
+        previewHeightDp = preferences.getInt("height", Math.max(400, Math.round(getResources().getDisplayMetrics().heightPixels / density)));
+        previewFrameEnabled = preferences.getBoolean("frame", false);
+        previewGridEnabled = preferences.getBoolean("grid", true);
+        previewTheme = preferences.getInt("canvas_theme", 0);
+        zoomLocked = preferences.getBoolean("zoom_locked", false);
+        applyCanvasBackground();
+    }
+
+    public void stepPreviewZoom(float delta) {
+        if (zoomLocked || Float.isNaN(delta) || Float.isInfinite(delta)) return;
+        previewZoom = Math.max(0.25f, Math.min(2f, Math.round((previewZoom + delta) * 10f) / 10f));
+        refreshPreviewLayout();
+    }
+
+    public void resetPreviewZoom() {
+        if (zoomLocked) return;
+        previewZoom = 1f;
+        previewPanX = 0f;
+        previewPanY = 0f;
+        refreshPreviewLayout();
+    }
+
+    public void adjustPreviewZoom(float multiplier) {
+        if (zoomLocked || Float.isNaN(multiplier) || Float.isInfinite(multiplier) || multiplier <= 0f) return;
+        previewZoom = Math.max(0.25f, Math.min(2f, previewZoom * multiplier));
+        refreshPreviewLayout();
+    }
+
+    public void setPreviewFullscreen(boolean fullscreen) {
+        if (previewFullscreen == fullscreen) return;
+        previewFullscreen = fullscreen;
         View palette = findViewById(R.id.layout_palette);
-        if (palette != null && palette.getVisibility() != View.VISIBLE) palette.setVisibility(View.VISIBLE);
+        if (fullscreen) {
+            previewPaletteVisibleBeforeFullscreen = palette.getVisibility() == View.VISIBLE;
+            palette.setVisibility(View.GONE);
+            previewTools.setVisibility(View.GONE);
+        } else {
+            palette.setVisibility(previewPaletteVisibleBeforeFullscreen ? View.VISIBLE : View.GONE);
+            previewTools.setVisibility(View.VISIBLE);
+        }
+        refreshPreviewLayout();
+    }
+
+    public boolean isPreviewFullscreen() {
+        return previewFullscreen;
+    }
+
+    private void refreshPreviewLayout() {
+        isLayoutChanged = true;
+        requestLayout();
+        if (previewTools != null) {
+            zoomPercentView.setText(Math.round(previewZoom * 100f) + "%");
+        }
+    }
+
+    private void applyDeviceSettings(int widthDp, int heightDp, boolean frame) {
+        if (widthDp < 200 || widthDp > 2000 || heightDp < 300 || heightDp > 3000) return;
+        previewWidthDp = widthDp;
+        previewHeightDp = heightDp;
+        previewFrameEnabled = frame;
+        previewPanX = 0f;
+        previewPanY = 0f;
+        getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE).edit()
+                .putInt("width", widthDp)
+                .putInt("height", heightDp)
+                .putBoolean("frame", frame)
+                .apply();
+        refreshPreviewLayout();
+    }
+
+    private Drawable createDeviceFrame(float density) {
+        GradientDrawable frame = new GradientDrawable();
+        frame.setColor(previewFrameEnabled ? 0xff111318 : ThemeUtils.getColor(getContext(), R.attr.colorSurface));
+        frame.setCornerRadius((previewFrameEnabled ? 28f : 0f) * density);
+        frame.setStroke(previewFrameEnabled ? Math.max(1, Math.round(density)) : 0,
+                previewFrameEnabled ? 0xff2b2d33 : Color.TRANSPARENT);
+        return frame;
+    }
+
+    private void applyCanvasBackground() {
+        if (previewSurface != null) {
+            previewSurface.setBackground(new DottedCanvasDrawable(getContext(), previewGridEnabled, previewTheme));
+        }
+    }
+
+    private void showCanvasSettings() {
+        LinearLayout content = new LinearLayout(getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        int horizontalPadding = ViewUtil.dpToPx(getContext(), 24);
+        content.setPadding(horizontalPadding, ViewUtil.dpToPx(getContext(), 8), horizontalPadding, 0);
+
+        TextView sizeLabel = new TextView(getContext());
+        sizeLabel.setText("Device preview size (dp)");
+        content.addView(sizeLabel);
+
+        LinearLayout dimensions = new LinearLayout(getContext());
+        dimensions.setOrientation(LinearLayout.HORIZONTAL);
+        EditText widthInput = createDimensionInput(String.valueOf(previewWidthDp), "Width");
+        EditText heightInput = createDimensionInput(String.valueOf(previewHeightDp), "Height");
+        dimensions.addView(widthInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams heightParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        heightParams.leftMargin = ViewUtil.dpToPx(getContext(), 12);
+        dimensions.addView(heightInput, heightParams);
+        content.addView(dimensions);
+
+        LinearLayout presets = new LinearLayout(getContext());
+        presets.setOrientation(LinearLayout.HORIZONTAL);
+        addDevicePreset(presets, widthInput, heightInput, "Phone", 360, 800);
+        addDevicePreset(presets, widthInput, heightInput, "Tablet", 800, 1280);
+        addDevicePreset(presets, widthInput, heightInput, "393x852", 393, 852);
+        content.addView(presets);
+
+        CheckBox frameCheck = new CheckBox(getContext());
+        frameCheck.setText("Show phone frame");
+        frameCheck.setChecked(previewFrameEnabled);
+        content.addView(frameCheck);
+
+        CheckBox gridCheck = new CheckBox(getContext());
+        gridCheck.setText("Show dotted grid");
+        gridCheck.setChecked(previewGridEnabled);
+        content.addView(gridCheck);
+
+        RadioGroup themeGroup = new RadioGroup(getContext());
+        themeGroup.setOrientation(LinearLayout.HORIZONTAL);
+        int[] themeIds = {View.generateViewId(), View.generateViewId(), View.generateViewId()};
+        String[] themeNames = {"System", "Light", "Dark"};
+        for (int i = 0; i < themeNames.length; i++) {
+            RadioButton radio = new RadioButton(getContext());
+            radio.setId(themeIds[i]);
+            radio.setText(themeNames[i]);
+            themeGroup.addView(radio);
+        }
+        themeGroup.check(themeIds[Math.max(0, Math.min(2, previewTheme))]);
+        content.addView(themeGroup);
+
+        LinearLayout actions = new LinearLayout(getContext());
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView rotate = new TextView(getContext());
+        rotate.setText("Rotate device");
+        rotate.setGravity(Gravity.CENTER);
+        rotate.setPadding(ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10),
+                ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10));
+        rotate.setOnClickListener(v -> {
+            CharSequence width = widthInput.getText();
+            widthInput.setText(heightInput.getText());
+            heightInput.setText(width);
+        });
+        actions.addView(rotate, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView fullscreen = new TextView(getContext());
+        fullscreen.setText(previewFullscreen ? "Exit full screen" : "Full screen");
+        fullscreen.setGravity(Gravity.CENTER);
+        fullscreen.setPadding(ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10),
+                ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10));
+        actions.addView(fullscreen, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(actions);
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(getContext())
+                .setTitle("Canvas and device")
+                .setView(content)
+                .setPositiveButton("Apply", null)
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .create();
+        boolean[] enterFullscreen = {false};
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            int width;
+            int height;
+            try {
+                width = Integer.parseInt(widthInput.getText().toString().trim());
+                height = Integer.parseInt(heightInput.getText().toString().trim());
+            } catch (NumberFormatException exception) {
+                enterFullscreen[0] = false;
+                widthInput.setError("Enter a valid width");
+                heightInput.setError("Enter a valid height");
+                return;
+            }
+            if (width < 200 || width > 2000) {
+                enterFullscreen[0] = false;
+                widthInput.setError("Use 200-2000 dp");
+                return;
+            }
+            if (height < 300 || height > 3000) {
+                enterFullscreen[0] = false;
+                heightInput.setError("Use 300-3000 dp");
+                return;
+            }
+            int theme = themeGroup.getCheckedRadioButtonId() == themeIds[1] ? 1
+                    : themeGroup.getCheckedRadioButtonId() == themeIds[2] ? 2 : 0;
+            applyDeviceSettings(width, height, frameCheck.isChecked());
+            previewGridEnabled = gridCheck.isChecked();
+            previewTheme = theme;
+            getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE).edit()
+                    .putBoolean("grid", previewGridEnabled)
+                    .putInt("canvas_theme", previewTheme)
+                    .apply();
+            applyCanvasBackground();
+            if (enterFullscreen[0] && getContext() instanceof DesignActivity activity) {
+                activity.setPreviewFullscreen(!activity.isPreviewFullscreen());
+            }
+            dialog.dismiss();
+        }));
+        fullscreen.setOnClickListener(v -> {
+            enterFullscreen[0] = true;
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        dialog.show();
+    }
+
+    private EditText createDimensionInput(String value, String hint) {
+        EditText input = new EditText(getContext());
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setHint(hint);
+        input.setText(value);
+        return input;
+    }
+
+    private void addDevicePreset(LinearLayout parent, EditText width, EditText height,
+                                 String label, int widthDp, int heightDp) {
+        TextView preset = new TextView(getContext());
+        preset.setText(label);
+        preset.setGravity(Gravity.CENTER);
+        preset.setPadding(ViewUtil.dpToPx(getContext(), 8), ViewUtil.dpToPx(getContext(), 8),
+                ViewUtil.dpToPx(getContext(), 8), ViewUtil.dpToPx(getContext(), 8));
+        preset.setOnClickListener(v -> {
+            width.setText(String.valueOf(widthDp));
+            height.setText(String.valueOf(heightDp));
+        });
+        parent.addView(preset, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+
+    private void showPreviewZoomDialog() {
+        LinearLayout content = new LinearLayout(getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(ViewUtil.dpToPx(getContext(), 24), 0, ViewUtil.dpToPx(getContext(), 24), 0);
+        Slider slider = new Slider(getContext());
+        slider.setValueFrom(25f);
+        slider.setValueTo(200f);
+        slider.setStepSize(1f);
+        slider.setValue(Math.round(previewZoom * 100f));
+        content.addView(slider);
+        CheckBox lockCheck = new CheckBox(getContext());
+        lockCheck.setText("Lock zoom level");
+        lockCheck.setChecked(zoomLocked);
+        content.addView(lockCheck);
+        slider.setEnabled(!zoomLocked);
+        lockCheck.setOnCheckedChangeListener((button, checked) -> slider.setEnabled(!checked));
+        slider.addOnChangeListener((view, value, fromUser) -> {
+            previewZoom = value / 100f;
+            refreshPreviewLayout();
+        });
+        new MaterialAlertDialogBuilder(getContext())
+                .setTitle("Preview zoom")
+                .setView(content)
+                .setPositiveButton(R.string.common_word_save, (dialog, which) -> {
+                    zoomLocked = lockCheck.isChecked();
+                    getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE).edit()
+                            .putBoolean("zoom_locked", zoomLocked)
+                            .apply();
+                })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
+    }
+
+    private void updateCanvasPan(float deltaX, float deltaY) {
+        float limitX = Math.max(previewSurface.getWidth(), previewBaseWidth) * 0.75f;
+        float limitY = Math.max(previewSurface.getHeight(), previewBaseHeight) * 0.75f;
+        previewPanX = Math.max(-limitX, Math.min(limitX, previewPanX + deltaX));
+        previewPanY = Math.max(-limitY, Math.min(limitY, previewPanY + deltaY));
+        screenContainer.setX(previewBaseX + previewPanX);
+        float contentLeft = previewBaseX + (previewFrameEnabled ? ViewUtil.dpToPx(getContext(), 5) : 0);
+        bgStatus.setX(contentLeft + previewPanX);
+        toolbar.setX(bgStatus.getX());
+        viewPane.setX(bgStatus.getX());
+        screenContainer.setY(previewBaseY + previewPanY);
+        float top = previewBaseY + (previewFrameEnabled ? ViewUtil.dpToPx(getContext(), 5) : 0);
+        bgStatus.setY(top + previewPanY);
+        if (bgStatus.getVisibility() == View.VISIBLE) top += bgStatus.getHeight() * bgStatus.getScaleY();
+        toolbar.setY(top + previewPanY);
+        if (toolbar.getVisibility() == View.VISIBLE) top += toolbar.getHeight() * toolbar.getScaleY();
+        viewPane.setY(top + previewPanY);
+    }
+
+    private boolean isOutsideDeviceFrame(MotionEvent event) {
+        int[] location = new int[2];
+        screenContainer.getLocationOnScreen(location);
+        float x = event.getRawX();
+        float y = event.getRawY();
+        return x < location[0] || x > location[0] + screenContainer.getWidth() * screenContainer.getScaleX()
+                || y < location[1] || y > location[1] + screenContainer.getHeight() * screenContainer.getScaleY();
+    }
+
+    private void updateLayoutPreview() {
+        if (previewSurface != null && previewSurface.getVisibility() != View.VISIBLE) {
+            previewSurface.setVisibility(View.VISIBLE);
+        }
+        View palette = findViewById(R.id.layout_palette);
+        if (!previewFullscreen && palette != null && palette.getVisibility() != View.VISIBLE) {
+            palette.setVisibility(View.VISIBLE);
+        }
+        previewTools.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
         toolbar.setVisibility(hasToolbar ? View.VISIBLE : View.GONE);
         bgStatus.setVisibility(isFullscreen ? View.GONE : View.VISIBLE);
 
         viewPane.setVisibility(View.VISIBLE);
-        displayWidth = getResources().getDisplayMetrics().widthPixels;
-        displayHeight = getResources().getDisplayMetrics().heightPixels;
-        boolean isLandscapeMode = displayWidth > displayHeight;
-        int paddingX = (int) (dip * (!isLandscapeMode ? 12.0F : 24.0F));
-        int paddingY = (int) (dip * (!isLandscapeMode ? 20.0F : 10.0F));
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0f) density = 1f;
+        int deviceWidth = Math.max(1, Math.round(previewWidthDp * density));
+        int deviceHeight = Math.max(1, Math.round(previewHeightDp * density));
         int statusBarHeight = UI.getStatusBarHeight(getContext());
         int toolBarHeight = DeviceUtil.getToolbarHeight(getContext());
-        int availableWidth = displayWidth - (int) (120.0F * dip);
-        int availableHeight = displayHeight - statusBarHeight - toolBarHeight - (int) (dip * 48.0F) - (int) (dip * 48.0F);
-        float containerScale = Math.min((float) availableWidth / (float) displayWidth, (float) availableHeight / (float) displayHeight);
-        float contentScale = Math.min((float) (availableWidth - paddingX * 2) / (float) displayWidth, (float) (availableHeight - paddingY * 2) / (float) displayHeight);
+        int topBars = (bgStatus.getVisibility() == View.VISIBLE ? statusBarHeight : 0)
+                + (toolbar.getVisibility() == View.VISIBLE ? toolBarHeight : 0);
+        int availableWidth = Math.max(1, previewSurface.getWidth() - ViewUtil.dpToPx(getContext(), 32));
+        int availableHeight = Math.max(1, previewSurface.getHeight() - ViewUtil.dpToPx(getContext(), 32));
+        int bezel = previewFrameEnabled ? ViewUtil.dpToPx(getContext(), 5) : 0;
+        int outerWidth = deviceWidth + bezel * 2;
+        int outerHeight = deviceHeight + bezel * 2;
+        float fitScale = Math.min(availableWidth / (float) outerWidth, availableHeight / (float) outerHeight);
+        float scale = Math.max(0.25f, Math.min(2f, fitScale * previewZoom));
+        int frameLeft = Math.round((previewSurface.getWidth() - outerWidth * scale) / 2f);
+        int frameTop = Math.round((previewSurface.getHeight() - outerHeight * scale) / 2f);
 
-        screenContainer.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, displayHeight));
-        screenContainer.setScaleX(containerScale);
-        screenContainer.setScaleY(containerScale);
-        screenContainer.setX(-((int) ((displayWidth - displayWidth * containerScale) / 2.0F)));
-        screenContainer.setY(-((int) ((displayHeight - displayHeight * containerScale) / 2.0F)));
-        int offsetX = paddingX - (int) ((displayWidth - displayWidth * contentScale) / 2.0F);
-        int currentY = paddingY;
+        screenContainer.setLayoutParams(new FrameLayout.LayoutParams(outerWidth, outerHeight));
+        screenContainer.setPivotX(0f);
+        screenContainer.setPivotY(0f);
+        screenContainer.setScaleX(scale);
+        screenContainer.setScaleY(scale);
+        screenContainer.setBackground(createDeviceFrame(density));
+        screenContainer.setX(frameLeft + previewPanX);
+        screenContainer.setY(frameTop + previewPanY);
+        previewBaseX = frameLeft;
+        previewBaseY = frameTop;
+        previewBaseWidth = previewSurface.getWidth();
+        previewBaseHeight = previewSurface.getHeight();
+
+        int contentLeft = frameLeft + bezel;
+        int currentY = frameTop + bezel;
         if (bgStatus.getVisibility() == View.VISIBLE) {
-            bgStatus.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, statusBarHeight));
-            bgStatus.setScaleX(contentScale);
-            bgStatus.setScaleY(contentScale);
-            float statusHeight = statusBarHeight;
-            float scaledStatusHeight = statusHeight * contentScale;
-            bgStatus.setX(offsetX);
-            bgStatus.setY(paddingY - (int) ((statusHeight - scaledStatusHeight) / 2.0F));
-            currentY = paddingY + (int) scaledStatusHeight;
+            bgStatus.setLayoutParams(new FrameLayout.LayoutParams(deviceWidth, statusBarHeight));
+            bgStatus.setPivotX(0f);
+            bgStatus.setPivotY(0f);
+            bgStatus.setScaleX(scale);
+            bgStatus.setScaleY(scale);
+            bgStatus.setX(contentLeft + previewPanX);
+            bgStatus.setY(currentY + previewPanY);
+            currentY += Math.round(statusBarHeight * scale);
         }
-        int contentY = currentY;
         if (toolbar.getVisibility() == View.VISIBLE) {
-            toolbar.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, toolBarHeight));
-            toolbar.setScaleX(contentScale);
-            toolbar.setScaleY(contentScale);
-            float scaledToolbarHeight = (float) toolBarHeight * contentScale;
-            toolbar.setX(offsetX);
-            toolbar.setY(currentY - (int) (((float) toolBarHeight - scaledToolbarHeight) / 2.0F));
-            contentY = currentY + (int) scaledToolbarHeight;
+            toolbar.setLayoutParams(new FrameLayout.LayoutParams(deviceWidth, toolBarHeight));
+            toolbar.setPivotX(0f);
+            toolbar.setPivotY(0f);
+            toolbar.setScaleX(scale);
+            toolbar.setScaleY(scale);
+            toolbar.setX(contentLeft + previewPanX);
+            toolbar.setY(currentY + previewPanY);
+            currentY += Math.round(toolBarHeight * scale);
         }
-        int remainingHeight = bgStatus.getVisibility() == View.VISIBLE ? displayHeight - statusBarHeight : displayHeight;
-        int viewPaneHeight = toolbar.getVisibility() == View.VISIBLE ? remainingHeight - toolBarHeight : remainingHeight;
-        viewPane.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, viewPaneHeight));
-        viewPane.setScaleX(contentScale);
-        viewPane.setScaleY(contentScale);
-        float paneHeight = viewPaneHeight;
-        viewPane.setX(offsetX);
-        viewPane.setY(contentY - (int) ((paneHeight - contentScale * paneHeight) / 2.0F));
+        int viewPaneHeight = Math.max(1, deviceHeight - topBars);
+        viewPane.setLayoutParams(new FrameLayout.LayoutParams(deviceWidth, viewPaneHeight));
+        viewPane.setPivotX(0f);
+        viewPane.setPivotY(0f);
+        viewPane.setScaleX(scale);
+        viewPane.setScaleY(scale);
+        viewPane.setX(contentLeft + previewPanX);
+        viewPane.setY(currentY + previewPanY);
         isLayoutChanged = false;
+    }
+
+    private static final class DottedCanvasDrawable extends Drawable {
+        private final Context context;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        private final boolean showGrid;
+        private final int theme;
+
+        private DottedCanvasDrawable(Context context, boolean showGrid, int theme) {
+            this.context = context;
+            this.showGrid = showGrid;
+            this.theme = theme;
+            density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            boolean dark = theme == 2 || theme == 0 && ThemeUtils.isDarkThemeEnabled(context);
+            int background = theme == 1 ? 0xfff4f5f7
+                    : theme == 2 ? 0xff121316 : ThemeUtils.getColor(context, R.attr.colorSurface);
+            int dot = dark ? 0xff3a3d44 : 0xffc3c7d0;
+            canvas.drawColor(background);
+            if (!showGrid) return;
+            paint.setColor(dot);
+            float spacing = density * 16f;
+            float radius = Math.max(0.7f, density);
+            for (float x = 0; x < getBounds().width(); x += spacing) {
+                for (float y = 0; y < getBounds().height(); y += spacing) {
+                    canvas.drawCircle(x, y, radius, paint);
+                }
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
     }
 
     public void addWidgetLayout(PaletteWidget.LayoutType layoutType, String layoutName) { View widget = paletteWidget.addLayout(layoutType, layoutName); widget.setClickable(true); widget.setOnTouchListener(this); }

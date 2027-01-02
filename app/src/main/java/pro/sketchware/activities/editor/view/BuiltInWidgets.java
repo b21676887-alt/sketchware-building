@@ -185,11 +185,131 @@ public final class BuiltInWidgets {
         presets.add(new Preset("MaterialSwitch", "materialswitch", R.drawable.ic_mtrl_toggle, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
                 "Material 3 switch. Needs Material 3 enabled in the project.", () -> {
             ViewBean bean = new ViewBean();
-            bean.type = ViewBean.VIEW_TYPE_WIDGET_SWITCH;
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_MATERIALSWITCH;
             bean.convert = "com.google.android.material.materialswitch.MaterialSwitch";
             bean.layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
             bean.text.text = "Switch";
             bean.layout.gravity = Gravity.CENTER_VERTICAL;
+            return bean;
+        }));
+        presets.add(new Preset("MaterialButton", "materialbutton", R.drawable.ic_mtrl_button_click, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 button.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_MATERIALBUTTON;
+            bean.convert = "com.google.android.material.button.MaterialButton";
+            bean.layout.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            bean.layout.gravity = Gravity.CENTER;
+            bean.text.text = "Button";
+            bean.text.textColor = 0xffffffff;
+            bean.inject = "app:cornerRadius=\"8dp\"";
+            return bean;
+        }));
+        presets.add(new Preset("MaterialTextView", "materialtextview", R.drawable.ic_mtrl_edittext, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Text styled by the project's Material 3 theme.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_MATERIALTEXTVIEW;
+            bean.convert = "com.google.android.material.textview.MaterialTextView";
+            bean.layout.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            bean.text.text = "Text";
+            return bean;
+        }));
+        presets.add(new Preset("MaterialAutoCompleteTextView", "materialautocomplete", R.drawable.ic_mtrl_edittext, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 autocomplete text field.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_AUTOCOMPLETETEXTVIEW;
+            bean.convert = "com.google.android.material.textfield.MaterialAutoCompleteTextView";
+            bean.layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            bean.text.hint = "Choose an item";
+            return bean;
+        }));
+        presets.add(new Preset("MaterialCheckBox", "materialcheckbox", R.drawable.ic_mtrl_radio_btn, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 checkbox.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBean.VIEW_TYPE_WIDGET_CHECKBOX;
+            bean.convert = "com.google.android.material.checkbox.MaterialCheckBox";
+            bean.text.text = "Option";
+            return bean;
+        }));
+        presets.add(new Preset("MaterialRadioButton", "materialradio", R.drawable.ic_mtrl_radio_btn, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 radio button.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_RADIOBUTTON;
+            bean.convert = "com.google.android.material.radiobutton.MaterialRadioButton";
+            bean.text.text = "Option";
+            return bean;
+        }));
+        presets.add(new Preset("Chip", "chip", R.drawable.ic_mtrl_badge, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 chip.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_CHIP;
+            bean.convert = "com.google.android.material.chip.Chip";
+            bean.text.text = "Chip";
+            return bean;
+        }));
+        presets.add(new Preset("ChipGroup", "chipgroup", R.drawable.ic_mtrl_badge, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, true,
+                "Container for Material 3 chips.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_CHIPGROUP;
+            bean.convert = "com.google.android.material.chip.ChipGroup";
+            bean.layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            bean.layout.orientation = LayoutBean.ORIENTATION_VERTICAL;
+            return bean;
+        }));
+        presets.add(new Preset("Slider", "slider", R.drawable.ic_mtrl_sidebar, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 slider.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_SLIDER;
+            bean.convert = "com.google.android.material.slider.Slider";
+            bean.layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            bean.max = 100;
+            return bean;
+        }));
+        presets.add(new Preset("ExtendedFloatingActionButton", "extendedfab", R.drawable.ic_mtrl_button_click, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Extended Material 3 floating action button.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_EXTENDEDfab;
+            bean.convert = "com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton";
+            bean.layout.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            bean.text.text = "Action";
+            return bean;
+        }));
+        presets.add(new Preset("ShapeableImageView", "shapeableimage", R.drawable.ic_mtrl_camera, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Image view with Material shape support.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_SHAPEABLEIMAGEVIEW;
+            bean.convert = "com.google.android.material.imageview.ShapeableImageView";
+            bean.image.resName = "default_image";
+            bean.layout.width = 120;
+            bean.layout.height = 120;
+            return bean;
+        }));
+        presets.add(new Preset("MaterialButtonToggleGroup", "buttontogglegroup", R.drawable.ic_mtrl_badge, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, true,
+                "Selection group for Material buttons.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_CHIPGROUP;
+            bean.convert = "com.google.android.material.button.MaterialButtonToggleGroup";
+            bean.layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            return bean;
+        }));
+        presets.add(new Preset("LinearProgressIndicator", "linearprogress", R.drawable.ic_mtrl_refresh, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 linear progress indicator.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_LINEARPROGRESSINDICATOR;
+            bean.convert = "com.google.android.material.progressindicator.LinearProgressIndicator";
+            bean.layout.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            bean.progress = 50;
+            bean.max = 100;
+            return bean;
+        }));
+        presets.add(new Preset("CircularProgressIndicator", "circularprogress", R.drawable.ic_mtrl_refresh, Section.MATERIAL_WIDGETS, Requirement.MATERIAL3, false,
+                "Material 3 circular progress indicator.", () -> {
+            ViewBean bean = new ViewBean();
+            bean.type = ViewBeans.VIEW_TYPE_WIDGET_CIRCULARPROGRESSINDICATOR;
+            bean.convert = "com.google.android.material.progressindicator.CircularProgressIndicator";
+            bean.layout.width = 48;
+            bean.layout.height = 48;
+            bean.progress = 50;
+            bean.max = 100;
             return bean;
         }));
         PRESETS = Collections.unmodifiableList(presets);

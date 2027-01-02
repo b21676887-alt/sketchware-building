@@ -250,6 +250,56 @@ public class ClassInfo {
                 classInfos = "View.Clickable.TextView.Button";
                 break;
 
+            case "MaterialTextView":
+                classInfos = "View.Clickable.TextView";
+                break;
+
+            case "TextInputEditText":
+                classInfos = "View.Clickable.TextView.EditText";
+                break;
+
+            case "MaterialAutoCompleteTextView":
+                classInfos = "View.Clickable.TextView.EditText.AutoCompleteTextView";
+                break;
+
+            case "MaterialSwitch":
+                classInfos = "View.Clickable.TextView.Button.CompoundButton.Switch";
+                break;
+
+            case "MaterialCheckBox":
+                classInfos = "View.Clickable.TextView.Button.CompoundButton.CheckBox";
+                break;
+
+            case "MaterialRadioButton":
+                classInfos = "View.Clickable.TextView.Button.CompoundButton.RadioButton";
+                break;
+
+            case "Chip":
+                classInfos = "View.Clickable.TextView.Button.CompoundButton.CheckBox.Chip";
+                break;
+
+            case "ChipGroup":
+            case "MaterialButtonToggleGroup":
+                classInfos = "View.Clickable.ViewGroup.LinearLayout";
+                break;
+
+            case "ExtendedFloatingActionButton":
+                classInfos = "View.Clickable.TextView.Button.FloatingActionButton";
+                break;
+
+            case "ShapeableImageView":
+                classInfos = "View.Clickable.ImageView";
+                break;
+
+            case "Slider":
+                classInfos = "View.Clickable.SeekBar";
+                break;
+
+            case "LinearProgressIndicator":
+            case "CircularProgressIndicator":
+                classInfos = "View.SeekBar.ProgressBar";
+                break;
+
             case "CircleImageView":
                 classInfos = "View.Clickable.ImageView.CircleImageView";
                 break;
@@ -271,6 +321,7 @@ public class ClassInfo {
                 break;
 
             case "CardView":
+            case "MaterialCardView":
                 classInfos = "View.Clickable.ViewGroup.FrameLayout.CardView";
                 break;
 
