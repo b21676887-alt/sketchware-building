@@ -59,49 +59,63 @@
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="This device" />
+                        android:text="This device"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/device_small"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Small 360×640" />
+                        android:text="Small 360×640"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/device_pixel"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Pixel 412×915" />
+                        android:text="Pixel 412×915"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/device_galaxy"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Galaxy 384×854" />
+                        android:text="Galaxy 384×854"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/device_foldable"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Foldable 673×841" />
+                        android:text="Foldable 673×841"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/device_tablet"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tablet 800×1280" />
+                        android:text="Tablet 800×1280"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/device_custom"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Custom" />
+                        android:text="Custom"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
                 </com.google.android.material.chip.ChipGroup>
 
                 <com.google.android.material.button.MaterialButton
@@ -150,14 +164,54 @@
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Classic" />
+                        android:text="Classic"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/frame_modern"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Punch hole"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/frame_tablet"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Tablet"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/frame_notch"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Notch"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/frame_island"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Island"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/frame_none"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="None" />
+                        android:text="None"
+                        app:checkedIcon="@drawable/ic_mtrl_check"
+                        app:checkedIconTint="?attr/colorOnSecondaryContainer" />
                 </com.google.android.material.chip.ChipGroup>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

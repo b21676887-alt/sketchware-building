@@ -11,6 +11,7 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.RelativeLayout;
 
 public class BaseBlockView extends RelativeLayout {
@@ -18,95 +19,95 @@ public class BaseBlockView extends RelativeLayout {
   private static Paint disabledStripePaint;
 
   public int blockHeight;
-  
+
   public int contentHeight;
-  
+
   public int innerHeight;
-  
+
   public float density;
-  
+
   public BlockView parentBlock;
-  
+
   public int baseWidth;
-  
+
   public int textHeight;
-  
+
   public int spacing;
-  
+
   public int padding;
-  
+
   public int margin;
-  
+
   public boolean drawShadow;
-  
+
   public boolean drawReflection;
-  
+
   public Paint shadowPaint;
-  
+
   public Paint outlinePaint;
-  
+
   public Paint reflectionPaint;
-  
+
   public int outlineStrokeWidth;
-  
+
   public int reflectionStrokeWidth;
-  
+
   public int defaultBlockColor;
-  
+
   public ClassInfo classInfo;
-  
+
   public Context context;
-  
+
   public String blockType;
-  
+
   public String componentType;
-  
+
   public int shapeType;
-  
+
   public int blockColor;
-  
+
   public Paint fillPaint;
-  
+
   public boolean isEditable;
-  
+
   public int borderWidth;
-  
+
   public int minHeight;
-  
+
   public int cornerRadius;
-  
+
   public int notchWidth;
-  
+
   public int notchDepth;
-  
+
   public int topPadding;
-  
+
   public int bottomPadding;
-  
+
   public int connectorOffset;
-  
+
   public int connectorStart;
-  
+
   public int connectorEnd;
-  
+
   public int connectorEndOffset;
-  
+
   public int connectorWidth;
-  
+
   public int defaultMinWidth;
-  
+
   public int topSpacing;
-  
+
   public int bottomSpacing;
-  
+
   public int leftIndent;
-  
+
   public int rightIndent;
-  
+
   public int shadowOffset;
-  
+
   public int blockWidth;
-  
+
   public BaseBlockView(Context context, String blockType, String typeName, boolean isEditable) {
     super(context);
     borderWidth = 3;
@@ -150,32 +151,34 @@ public class BaseBlockView extends RelativeLayout {
     }
     initClassInfo();
     String type = this.blockType;
-    switch (type) {
-      case " ": topSpacing = 4; shapeType = 4; break;
-      case "b": leftIndent = 8; rightIndent = 5; shapeType = 2; break;
-      case "d": shapeType = 3; leftIndent = 4; break;
-      case "n": shapeType = 3; break;
-      case "c": topSpacing = 4; shapeType = 10; break;
-      case "e": topSpacing = 4; shapeType = 12; break;
-      case "f": topSpacing = 4; shapeType = 5; break;
-      case "h": topSpacing = 8; shapeType = 7; break;
-      case "m": shapeType = 9; break;
-      case "s":
-      case "v":
-      case "p":
-      case "l":
-      case "a": shapeType = 1; break;
+    if (type != null) {
+      switch (type) {
+        case " ": topSpacing = 4; shapeType = 4; break;
+        case "b": leftIndent = 8; rightIndent = 5; shapeType = 2; break;
+        case "d": shapeType = 3; leftIndent = 4; break;
+        case "n": shapeType = 3; break;
+        case "c": topSpacing = 4; shapeType = 10; break;
+        case "e": topSpacing = 4; shapeType = 12; break;
+        case "f": topSpacing = 4; shapeType = 5; break;
+        case "h": topSpacing = 8; shapeType = 7; break;
+        case "m": shapeType = 9; break;
+        case "s":
+        case "v":
+        case "p":
+        case "l":
+        case "a": shapeType = 1; break;
+      }
     }
     blockColor = defaultBlockColor;
     this.isEditable = isEditable;
     setWillNotDraw(false);
     initDensityAndPaints(context);
   }
-  
+
   public BaseBlockView(Context context, String blockType, boolean isEditable) {
     this(context, blockType, "", isEditable);
   }
-  
+
   private float[] getBooleanReflections() {
     int i = blockHeight / 2;
     int j = outlineStrokeWidth;
@@ -183,7 +186,7 @@ public class BaseBlockView extends RelativeLayout {
     float f2 = i;
     return new float[] { f1, f2, f2, (j / 2 + 0), f2, (j / 2 + 0), (blockWidth - i), (j / 2 + 0) };
   }
-  
+
   private float[] getBooleanShadows() {
     int i = blockHeight;
     int j = i / 2;
@@ -193,7 +196,7 @@ public class BaseBlockView extends RelativeLayout {
     float f2 = j;
     return new float[] { f1, f2, (k - j), (i - m / 2), (k - j), (i - m / 2), f2, (i - m / 2) };
   }
-  
+
   private float[] getNumberBottomShadows() {
     int i = blockHeight;
     int j = i / 2;
@@ -201,19 +204,19 @@ public class BaseBlockView extends RelativeLayout {
     int k = outlineStrokeWidth;
     return new float[] { f, (i - k / 2), j, (i - k / 2) };
   }
-  
+
   private float[] getNumberTopReflections() {
     int i = blockHeight / 2;
     float f = i;
     int j = outlineStrokeWidth;
     return new float[] { f, (j / 2 + 0), (blockWidth - i), (j / 2 + 0) };
   }
-  
+
   private float[] getRectReflections() {
     int i = outlineStrokeWidth;
     return new float[] { 0.0F, (i / 2 + 0), (blockWidth - i / 2), (i / 2 + 0), (i / 2 + 0), 0.0F, (i / 2 + 0), (blockHeight - i / 2) };
   }
-  
+
   private float[] getRectShadows() {
     int i = blockWidth;
     int j = outlineStrokeWidth;
@@ -222,94 +225,108 @@ public class BaseBlockView extends RelativeLayout {
     int k = blockHeight;
     return new float[] { f1, 0.0F, f2, (k - j / 2), (i - j / 2), (k - j / 2), 0.0F, (k - j / 2) };
   }
-  
+
   public void initClassInfo() {
     classInfo = ComponentTypeMapper.getClassInfo(blockType, componentType);
   }
-  
+
   public void setBlockSize(float x, float y, boolean flag) {
+    int targetWidth = Math.max(0, (int) x);
     if (shapeType == 9) {
-      blockWidth = (int)x + spacing;
+      blockWidth = targetWidth + Math.max(0, spacing);
     } else {
-      blockWidth = (int)x;
-    } 
-    blockHeight = (int)y;
-    if (flag)
-      refreshLayout(); 
+      blockWidth = targetWidth;
+    }
+    blockHeight = Math.max(0, (int) y);
+    ViewGroup.LayoutParams lp = getLayoutParams();
+    if (lp != null) {
+      int totalW = getTotalWidth();
+      int totalH = getTotalHeight();
+      if (lp.width != totalW || lp.height != totalH) {
+        lp.width = totalW;
+        lp.height = totalH;
+      }
+    }
+    if (flag) {
+      refreshLayout();
+    }
   }
-  
+
   public void copyBlockDimensions(BaseBlockView targetBlock, boolean isParameter, boolean showNotch, int index) {
+    if (targetBlock == null) return;
     blockColor = -16777216;
     shapeType = targetBlock.shapeType;
     blockWidth = targetBlock.blockWidth;
     blockHeight = targetBlock.blockHeight;
     contentHeight = targetBlock.contentHeight;
     innerHeight = targetBlock.innerHeight;
-    if (!isParameter)
+    if (!isParameter) {
       if (showNotch) {
         shapeType = 4;
-        blockHeight = (int)(density * 6.0F);
+        blockHeight = (int) (density * 6.0F);
       } else if (index > 0) {
-        contentHeight = index - borderWidth;
-      }  
+        contentHeight = Math.max(minHeight, index - borderWidth);
+      }
+    }
     refreshLayout();
   }
-  
+
   public final void initDensityAndPaints(Context context) {
-    this.density = ViewUtil.dpToPx(context, 1.0F);
+    float rawDensity = ViewUtil.dpToPx(context, 1.0F);
+    this.density = rawDensity > 0.0F ? rawDensity : 1.0F;
     float borderWidthF = borderWidth;
     float density = this.density;
-    borderWidth = (int)(borderWidthF * density);
-    minHeight = (int)(minHeight * density);
-    cornerRadius = (int)(cornerRadius * density);
-    topPadding = (int)(topPadding * density);
-    bottomPadding = (int)(bottomPadding * density);
-    notchWidth = (int)(notchWidth * density);
-    notchDepth = (int)(notchDepth * density);
-    connectorOffset = (int)(connectorOffset * density);
-    connectorStart = (int)(connectorStart * density);
-    connectorEnd = (int)(connectorEnd * density);
-    connectorEndOffset = (int)(connectorEndOffset * density);
-    connectorWidth = (int)(connectorWidth * density);
-    defaultMinWidth = (int)(defaultMinWidth * density);
-    contentHeight = (int)(contentHeight * density);
-    innerHeight = (int)(innerHeight * density);
-    leftIndent = (int)(leftIndent * density);
-    topSpacing = (int)(topSpacing * density);
-    rightIndent = (int)(rightIndent * density);
-    bottomSpacing = (int)(bottomSpacing * density);
-    shadowOffset = (int)(shadowOffset * density);
-    baseWidth = (int)(baseWidth * density);
-    textHeight = (int)(textHeight * density);
-    padding = (int)(padding * density);
-    margin = (int)(margin * density);
-    spacing = (int)(spacing * density);
-    outlineStrokeWidth = (int)(outlineStrokeWidth * density);
-    reflectionStrokeWidth = (int)(reflectionStrokeWidth * density);
+    borderWidth = (int) (borderWidthF * density);
+    minHeight = (int) (minHeight * density);
+    cornerRadius = (int) (cornerRadius * density);
+    topPadding = (int) (topPadding * density);
+    bottomPadding = (int) (bottomPadding * density);
+    notchWidth = (int) (notchWidth * density);
+    notchDepth = (int) (notchDepth * density);
+    connectorOffset = (int) (connectorOffset * density);
+    connectorStart = (int) (connectorStart * density);
+    connectorEnd = (int) (connectorEnd * density);
+    connectorEndOffset = (int) (connectorEndOffset * density);
+    connectorWidth = (int) (connectorWidth * density);
+    defaultMinWidth = (int) (defaultMinWidth * density);
+    contentHeight = (int) (contentHeight * density);
+    innerHeight = (int) (innerHeight * density);
+    leftIndent = (int) (leftIndent * density);
+    topSpacing = (int) (topSpacing * density);
+    rightIndent = (int) (rightIndent * density);
+    bottomSpacing = (int) (bottomSpacing * density);
+    shadowOffset = (int) (shadowOffset * density);
+    baseWidth = (int) (baseWidth * density);
+    textHeight = (int) (textHeight * density);
+    padding = (int) (padding * density);
+    margin = (int) (margin * density);
+    spacing = (int) (spacing * density);
+    outlineStrokeWidth = (int) (outlineStrokeWidth * density);
+    reflectionStrokeWidth = (int) (reflectionStrokeWidth * density);
     if (outlineStrokeWidth < 2)
-      outlineStrokeWidth = 2; 
+      outlineStrokeWidth = 2;
     if (reflectionStrokeWidth < 2)
-      reflectionStrokeWidth = 2; 
-    fillPaint = new Paint();
+      reflectionStrokeWidth = 2;
+    fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     if (!isEditable) {
       drawShadow = true;
       drawReflection = true;
-    } 
-    shadowPaint = new Paint();
+    }
+    shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     shadowPaint.setColor(-536870912);
     shadowPaint.setStrokeWidth(outlineStrokeWidth);
-    outlinePaint = new Paint();
+    outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     outlinePaint.setColor(-1610612736);
     outlinePaint.setStyle(Paint.Style.STROKE);
     outlinePaint.setStrokeWidth(outlineStrokeWidth);
-    reflectionPaint = new Paint();
+    reflectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     reflectionPaint.setColor(-1593835521);
     reflectionPaint.setStyle(Paint.Style.STROKE);
     reflectionPaint.setStrokeWidth(reflectionStrokeWidth);
     setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     setBlockSize(baseWidth, (textHeight + topSpacing + bottomSpacing), false);
   }
-  
+
   public final void drawBooleanShape(Canvas canvas) {
     Path path = new Path();
     int i = blockHeight;
@@ -323,11 +340,11 @@ public class BaseBlockView extends RelativeLayout {
     path.lineTo((blockWidth - j), blockHeight);
     canvas.drawPath(path, fillPaint);
     if (drawShadow)
-      canvas.drawLines(getBooleanShadows(), outlinePaint); 
+      canvas.drawLines(getBooleanShadows(), outlinePaint);
     if (drawReflection)
-      canvas.drawLines(getBooleanReflections(), reflectionPaint); 
+      canvas.drawLines(getBooleanReflections(), reflectionPaint);
   }
-  
+
   public final void drawTopPath(Path path) {
     path.moveTo(0.0F, notchWidth);
     path.lineTo(notchWidth, 0.0F);
@@ -338,7 +355,7 @@ public class BaseBlockView extends RelativeLayout {
     path.lineTo((blockWidth - notchWidth), 0.0F);
     path.lineTo(blockWidth, notchWidth);
   }
-  
+
   public final void drawSubstackBottomPath(Path path, int index) {
     path.lineTo(cornerRadius, (index - notchDepth));
     float f1 = (cornerRadius + notchDepth);
@@ -347,7 +364,7 @@ public class BaseBlockView extends RelativeLayout {
     path.lineTo((blockWidth - notchWidth), f2);
     path.lineTo(blockWidth, (index + notchWidth));
   }
-  
+
   public final void drawBottomPath(Path path, int start, boolean flag, int end) {
     path.lineTo(blockWidth, (start - notchWidth));
     float f1 = (blockWidth - notchWidth);
@@ -358,16 +375,16 @@ public class BaseBlockView extends RelativeLayout {
       path.lineTo((connectorEnd + end), (borderWidth + start));
       path.lineTo((connectorStart + end), (borderWidth + start));
       path.lineTo((connectorOffset + end), f2);
-    } 
+    }
     if (end > 0) {
       path.lineTo((notchDepth + end), f2);
       path.lineTo(end, (start + notchDepth));
     } else {
       path.lineTo((end + notchWidth), f2);
       path.lineTo(0.0F, (start - notchWidth));
-    } 
+    }
   }
-  
+
   public final float[] getTopReflectionLines(int index) {
     int i = outlineStrokeWidth;
     float f1 = (i / 2 + 0);
@@ -392,12 +409,12 @@ public class BaseBlockView extends RelativeLayout {
     float f17 = k;
     float f18 = (index + i / 2);
     index = connectorEndOffset;
-    return new float[] { 
-        f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, 
-        f11, f12, f13, f14, f15, f16, f17, f18, index, (i / 2 + 0), 
+    return new float[] {
+        f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
+        f11, f12, f13, f14, f15, f16, f17, f18, index, (i / 2 + 0),
         index, (i / 2 + 0), (blockWidth - j), (i / 2 + 0) };
   }
-  
+
   public final float[] getLeftSideShadowLines(int start, int end) {
     int i = cornerRadius;
     int j = notchDepth;
@@ -405,14 +422,14 @@ public class BaseBlockView extends RelativeLayout {
     int k = outlineStrokeWidth;
     return new float[] { f, (start - k / 2), (i - k / 2), (start + j), (i - k / 2), (start + j), (i - k / 2), (end - j) };
   }
-  
+
   public final float[] getBottomShadowLines(int start, boolean flag, int end) {
     float[] floatValues;
     if (flag) {
       floatValues = new float[24];
     } else {
       floatValues = new float[8];
-    } 
+    }
     int i = blockWidth;
     floatValues[0] = i;
     int j = notchWidth;
@@ -452,7 +469,7 @@ public class BaseBlockView extends RelativeLayout {
         floatValues[21] = (start - k / 2);
         floatValues[22] = (end + j);
         floatValues[23] = (start - k / 2);
-      } 
+      }
     } else if (end > 0) {
       floatValues[4] = (i - j);
       floatValues[5] = (start - k / 2);
@@ -463,10 +480,10 @@ public class BaseBlockView extends RelativeLayout {
       floatValues[5] = (start - k / 2);
       floatValues[6] = (end + j);
       floatValues[7] = (start - k / 2);
-    } 
+    }
     return floatValues;
   }
-  
+
   public final void drawStatementShape(Canvas canvas) {
     Path path = new Path();
     drawTopPath(path);
@@ -477,15 +494,15 @@ public class BaseBlockView extends RelativeLayout {
     if (drawShadow) {
       canvas.drawLines(getRightSideShadowLines(0, blockHeight), outlinePaint);
       canvas.drawLines(getBottomShadowLines(blockHeight, (shapeType != 5), 0), outlinePaint);
-    } 
+    }
     if (drawReflection)
-      canvas.drawLines(getTopReflectionLines(blockHeight), reflectionPaint); 
+      canvas.drawLines(getTopReflectionLines(blockHeight), reflectionPaint);
   }
-  
+
   public boolean hasSubstack() {
     return shapeType >= 10;
   }
-  
+
   public final float[] getRightSideShadowLines(int start, int end) {
     int i = blockWidth;
     int j = outlineStrokeWidth;
@@ -493,7 +510,7 @@ public class BaseBlockView extends RelativeLayout {
     int k = notchWidth;
     return new float[] { f, (start + k), (i - j / 2), (end - k) };
   }
-  
+
   public final void drawParameterShape(Canvas canvas) {
     canvas.drawRect(new Rect(0, 0, blockWidth, blockHeight), fillPaint);
     Path path = new Path();
@@ -509,21 +526,21 @@ public class BaseBlockView extends RelativeLayout {
     path.lineTo((j - i - padding), i);
     canvas.drawPath(path, shadowPaint);
   }
-  
+
   public boolean hasDoubleSubstack() {
     return shapeType == 12;
   }
-  
+
   public final float[] getSubstackReflectionLines(int start, int end) {
     float f = (end + notchDepth);
     end = outlineStrokeWidth;
     return new float[] { f, (end / 2 + start), (blockWidth - notchWidth), (start + end / 2) };
   }
-  
+
   public int getContentBottom() {
     return getTotalHeight() - borderWidth;
   }
-  
+
   public final void drawHatShape(Canvas canvas) {
     Path path = new Path();
     path.moveTo(0.0F, connectorWidth);
@@ -535,13 +552,13 @@ public class BaseBlockView extends RelativeLayout {
     if (drawShadow) {
       canvas.drawLines(getRightSideShadowLines(connectorWidth, blockHeight), outlinePaint);
       canvas.drawLines(getBottomShadowLines(blockHeight, true, 0), outlinePaint);
-    } 
+    }
   }
-  
+
   public void refreshLayout() {
     requestLayout();
   }
-  
+
   public final void drawDoubleSubstackShape(Canvas canvas) {
     Path path = new Path();
     int i = blockHeight;
@@ -565,18 +582,18 @@ public class BaseBlockView extends RelativeLayout {
       canvas.drawLines(getLeftSideShadowLines(bottomPadding + i, k), outlinePaint);
       canvas.drawLines(getRightSideShadowLines(k, topPadding + k), outlinePaint);
       canvas.drawLines(getBottomShadowLines(topPadding + k, true, 0), outlinePaint);
-    } 
+    }
     if (drawReflection) {
       canvas.drawLines(getTopReflectionLines(topPadding + k), reflectionPaint);
       canvas.drawLines(getSubstackReflectionLines(i, cornerRadius), reflectionPaint);
       canvas.drawLines(getSubstackReflectionLines(k, cornerRadius), reflectionPaint);
-    } 
+    }
   }
-  
+
   public int getBlockHeight() {
     return blockHeight;
   }
-  
+
   public final void drawSingleSubstackShape(Canvas canvas) {
     Path path = new Path();
     int i = blockHeight + contentHeight - borderWidth;
@@ -592,17 +609,17 @@ public class BaseBlockView extends RelativeLayout {
       canvas.drawLines(getLeftSideShadowLines(blockHeight, i), outlinePaint);
       canvas.drawLines(getRightSideShadowLines(i, topPadding + i), outlinePaint);
       canvas.drawLines(getBottomShadowLines(topPadding + i, (shapeType == 10), 0), outlinePaint);
-    } 
+    }
     if (drawReflection) {
       canvas.drawLines(getTopReflectionLines(topPadding + i), reflectionPaint);
       canvas.drawLines(getSubstackReflectionLines(i, cornerRadius), reflectionPaint);
-    } 
+    }
   }
-  
+
   public int getSubstackBottom() {
     return blockHeight + contentHeight + bottomPadding - borderWidth;
   }
-  
+
   public final void drawNumberShape(Canvas canvas) {
     Path path = new Path();
     int i = blockHeight;
@@ -626,7 +643,7 @@ public class BaseBlockView extends RelativeLayout {
       f = (i / 2 + 0);
       j = blockHeight;
       canvas.drawArc(new RectF(f, 0.0F, j, (j - i / 2)), 90.0F, 30.0F, false, outlinePaint);
-    } 
+    }
     if (drawReflection) {
       j = outlineStrokeWidth;
       float f1 = (j / 2 + 0);
@@ -639,19 +656,19 @@ public class BaseBlockView extends RelativeLayout {
       f1 = (i - j);
       int k = outlineStrokeWidth;
       canvas.drawArc(new RectF(f1, (k / 2 + 0), (i - k / 2), j), 270.0F, 30.0F, false, reflectionPaint);
-    } 
+    }
   }
-  
+
   public ClassInfo getClassInfo() {
     if (classInfo == null)
-      initClassInfo(); 
+      initClassInfo();
     return classInfo;
   }
-  
+
   public int getTopH() {
     return blockHeight;
   }
-  
+
   public int getTotalHeight() {
     int totalH = blockHeight;
     if (hasSubstack()) {
@@ -666,24 +683,27 @@ public class BaseBlockView extends RelativeLayout {
     }
     return Math.max(totalH, minHeight);
   }
-  
+
   public int getTotalWidth() {
     return blockWidth;
   }
-  
+
   public int getW() {
     return blockWidth;
   }
-  
+
   public final void drawRectShape(Canvas canvas) {
     canvas.drawRect(new Rect(0, 0, blockWidth, blockHeight), fillPaint);
     if (drawShadow)
-      canvas.drawLines(getRectShadows(), outlinePaint); 
+      canvas.drawLines(getRectShadows(), outlinePaint);
     if (drawReflection)
-      canvas.drawLines(getRectReflections(), reflectionPaint); 
+      canvas.drawLines(getRectReflections(), reflectionPaint);
   }
-  
+
   public void onDraw(Canvas canvas) {
+    if (fillPaint == null) {
+      initDensityAndPaints(getContext());
+    }
     fillPaint.setColor(blockColor);
     switch (shapeType) {
       case 12:
@@ -698,6 +718,7 @@ public class BaseBlockView extends RelativeLayout {
         break;
       case 7:
         drawHatShape(canvas);
+        break;
       case 4:
       case 5:
         drawStatementShape(canvas);
@@ -714,7 +735,7 @@ public class BaseBlockView extends RelativeLayout {
     }
     super.onDraw(canvas);
   }
-  
+
   @Override
   protected void dispatchDraw(Canvas canvas) {
     super.dispatchDraw(canvas);
@@ -729,7 +750,7 @@ public class BaseBlockView extends RelativeLayout {
         disabledStripePaint.setColor(0x40FFFFFF);
         disabledStripePaint.setStrokeWidth(density * 2);
       }
-      int step = (int) (density * 8);
+      int step = Math.max(1, (int) (density * 8));
       int w = getTotalWidth();
       int h = getTotalHeight();
       for (int i = -h; i < w; i += step) {
@@ -737,42 +758,47 @@ public class BaseBlockView extends RelativeLayout {
       }
     }
   }
-  
+
   private static boolean isEffectivelyDisabled(BlockView blockView) {
+    if (blockView == null) return false;
     if (blockView.disabled) return true;
     BlockView child = blockView;
     BlockView parent = blockView.parentBlock;
     int limit = 200;
     while (parent != null && --limit > 0) {
-      int childTag = ((Integer) child.getTag()).intValue();
+      Object tagObj = child.getTag();
+      if (!(tagObj instanceof Integer)) {
+        break;
+      }
+      int childTag = (Integer) tagObj;
       boolean isSubStackChild = (parent.subStack1 == childTag || parent.subStack2 == childTag);
       boolean isNextBlockChild = (parent.nextBlock == childTag);
       if (!isSubStackChild && !isNextBlockChild) {
-        // child is a parameter of parent — parent's disabled state applies
         if (parent.disabled) return true;
       } else if (isSubStackChild) {
         if (parent.disabled) return true;
       }
-      // for nextBlock, skip disabled check and continue up
       child = parent;
       parent = parent.parentBlock;
     }
     return false;
   }
-  
+
   public void onMeasure(int start, int end) {
-    super.onMeasure(View.MeasureSpec.makeMeasureSpec(getTotalWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(getTotalHeight(), View.MeasureSpec.EXACTLY));
+    super.onMeasure(
+        View.MeasureSpec.makeMeasureSpec(Math.max(0, getTotalWidth()), View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(Math.max(0, getTotalHeight()), View.MeasureSpec.EXACTLY));
   }
-  
+
   public void setSubstack1Height(int index) {
     index = Math.max(index, minHeight);
     if (index != contentHeight)
-      contentHeight = index; 
+      contentHeight = index;
   }
-  
+
   public void setSubstack2Height(int index) {
     index = Math.max(index, minHeight);
     if (index != innerHeight)
-      innerHeight = index; 
+      innerHeight = index;
   }
 }

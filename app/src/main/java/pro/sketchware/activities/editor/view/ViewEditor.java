@@ -167,6 +167,11 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private int previewWidthDp = 360;
     private int previewHeightDp = 800;
     private boolean previewFrameEnabled;
+    private int previewFrameStyle = DeviceFrameDrawable.CLASSIC;
+    private int frameSidePx;
+    private int frameTopPx;
+    private int frameBottomPx;
+    private float frameScale = 1f;
     private boolean previewGridEnabled = true;
     private int previewTheme;
     private boolean previewFullscreen;
@@ -193,9 +198,10 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             previewPinching = false;
-            previewGestureStarted = isWithinPreviewSurface(event) && !isInsidePreviewTools(event);
+            boolean blockedByControls = isInsidePreviewTools(event) || isOnTogglePalette(event);
+            previewGestureStarted = isWithinPreviewSurface(event) && !blockedByControls;
             previewPanning = isWithinPreviewSurface(event) && isOutsideDeviceFrame(event)
-                    && !isInsidePreviewTools(event);
+                    && !blockedByControls;
             previewLastPanX = event.getRawX();
             previewLastPanY = event.getRawY();
             if (previewPanning && getParent() != null) {
@@ -243,6 +249,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     private boolean isWithinPreviewSurface(MotionEvent event) {
+        if (previewSurface == null) return false;
         int[] location = new int[2];
         previewSurface.getLocationOnScreen(location);
         float x = event.getRawX();
@@ -259,6 +266,16 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         float y = event.getRawY();
         return x >= location[0] && x <= location[0] + previewTools.getWidth()
                 && y >= location[1] && y <= location[1] + previewTools.getHeight();
+    }
+
+    private boolean isOnTogglePalette(MotionEvent event) {
+        if (togglePalette == null || togglePalette.getVisibility() != View.VISIBLE) return false;
+        int[] location = new int[2];
+        togglePalette.getLocationOnScreen(location);
+        float x = event.getRawX();
+        float y = event.getRawY();
+        return x >= location[0] && x <= location[0] + togglePalette.getWidth()
+                && y >= location[1] && y <= location[1] + togglePalette.getHeight();
     }
 
     public ViewEditor(Context context, AttributeSet attrs) {
@@ -708,9 +725,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
 
     public void deleteWidget(ViewBean viewBean) {
         var projectDataStore = ProjectDataManager.getProjectDataManager(scId);
-        // العنصر وكل ما بداخله أياً كان نوع الحاوية
         ArrayList<ViewBean> viewsToRemove = ViewHierarchy.withDescendants(projectDataStore.getViews(xmlName), viewBean);
-        // إزالة مراجع/منطق الشاشات الأخرى التي تصل عبر هذا التضمين
         IncludedViews.forgetLogicReachedThrough(projectDataStore, scId, xmlName, viewsToRemove);
         for (int size = viewsToRemove.size() - 1; size >= 0; size--) {
             projectDataStore.removeView(projectFileBean, viewsToRemove.get(size));
@@ -742,7 +757,9 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         previewSurface.setVisibility(View.GONE);
         findViewById(R.id.layout_palette).setVisibility(View.GONE);
         togglePalette = findViewById(R.id.toggle_palette);
-        togglePalette.setOnClickListener(v -> setPaletteHidden(!paletteHidden));
+        if (togglePalette != null) {
+            togglePalette.setOnClickListener(v -> setPaletteHidden(!paletteHidden));
+        }
         paletteGroup = findViewById(R.id.palette_group);
         previewTools = findViewById(R.id.preview_tools);
         zoomPercentView = findViewById(R.id.preview_zoom_percent);
@@ -836,6 +853,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         colorError = ThemeUtils.getColor(deleteView, R.attr.colorOnErrorContainer);
 
         loadPreviewSettings(context);
+        applyPaletteState(paletteHidden, false);
         initialDeleteViewUi();
     }
 
@@ -1076,9 +1094,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         previewWidthDp = preferences.getInt("width", Math.max(240, Math.round(getResources().getDisplayMetrics().widthPixels / density)));
         previewHeightDp = preferences.getInt("height", Math.max(400, Math.round(getResources().getDisplayMetrics().heightPixels / density)));
         previewFrameEnabled = preferences.getBoolean("frame", false);
+        previewFrameStyle = DeviceFrameDrawable.clampStyle(
+                preferences.getInt("frame_style", DeviceFrameDrawable.CLASSIC));
         previewGridEnabled = preferences.getBoolean("grid", true);
         previewTheme = preferences.getInt("canvas_theme", 0);
         zoomLocked = preferences.getBoolean("zoom_locked", false);
+        paletteHidden = preferences.getBoolean("palette_hidden", false);
         applyCanvasBackground();
     }
 
@@ -1108,24 +1129,49 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         View palette = findViewById(R.id.layout_palette);
         if (fullscreen) {
             previewPaletteVisibleBeforeFullscreen = !paletteHidden;
-            palette.setVisibility(View.GONE);
-            previewTools.setVisibility(View.GONE);
-            togglePalette.setVisibility(View.GONE);
+            if (palette != null) palette.setVisibility(View.GONE);
+            if (previewTools != null) previewTools.setVisibility(View.GONE);
+            if (togglePalette != null) togglePalette.setVisibility(View.GONE);
         } else {
-            palette.setVisibility(previewPaletteVisibleBeforeFullscreen && !paletteHidden ? View.VISIBLE : View.GONE);
-            previewTools.setVisibility(View.VISIBLE);
-            togglePalette.setVisibility(View.VISIBLE);
+            if (!previewPaletteVisibleBeforeFullscreen) {
+                paletteHidden = true;
+            }
+            applyPaletteState(paletteHidden, false);
+            if (previewTools != null) previewTools.setVisibility(View.VISIBLE);
+            if (togglePalette != null) togglePalette.setVisibility(View.VISIBLE);
         }
         refreshPreviewLayout();
     }
 
     private void setPaletteHidden(boolean hidden) {
         paletteHidden = hidden;
-        findViewById(R.id.layout_palette).setVisibility(hidden ? View.GONE : View.VISIBLE);
-        togglePalette.animate().rotation(hidden ? 0f : 180f).setDuration(180).start();
-        togglePalette.setContentDescription(hidden ? "Show widget panel" : "Hide widget panel");
-        isLayoutChanged = true;
-        requestLayout();
+        if (getContext() != null) {
+            getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("palette_hidden", paletteHidden)
+                    .apply();
+        }
+        applyPaletteState(paletteHidden, true);
+        previewPanX = 0f;
+        previewPanY = 0f;
+        refreshPreviewLayout();
+    }
+
+    private void applyPaletteState(boolean hidden, boolean animate) {
+        View palette = findViewById(R.id.layout_palette);
+        if (palette != null && !previewFullscreen) {
+            palette.setVisibility(hidden ? View.GONE : View.VISIBLE);
+        }
+        if (togglePalette != null) {
+            float targetRotation = hidden ? 0f : 180f;
+            togglePalette.animate().cancel();
+            if (animate) {
+                togglePalette.animate().rotation(targetRotation).setDuration(180).start();
+            } else {
+                togglePalette.setRotation(targetRotation);
+            }
+            togglePalette.setContentDescription(hidden ? "Show widget panel" : "Hide widget panel");
+        }
     }
 
     public boolean isPreviewFullscreen() {
@@ -1135,30 +1181,37 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private void refreshPreviewLayout() {
         isLayoutChanged = true;
         requestLayout();
-        if (previewTools != null) {
+        if (previewTools != null && zoomPercentView != null) {
             zoomPercentView.setText(Math.round(previewZoom * 100f) + "%");
         }
     }
 
     private void applyDeviceSettings(int widthDp, int heightDp, boolean frame) {
+        applyDeviceSettings(widthDp, heightDp, frame, previewFrameStyle);
+    }
+
+    private void applyDeviceSettings(int widthDp, int heightDp, boolean frame, int frameStyle) {
         if (widthDp < 200 || widthDp > 2000 || heightDp < 300 || heightDp > 3000) return;
         previewWidthDp = widthDp;
         previewHeightDp = heightDp;
         previewFrameEnabled = frame;
+        previewFrameStyle = DeviceFrameDrawable.clampStyle(frameStyle);
         previewPanX = 0f;
         previewPanY = 0f;
         getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE).edit()
                 .putInt("width", widthDp)
                 .putInt("height", heightDp)
                 .putBoolean("frame", frame)
+                .putInt("frame_style", previewFrameStyle)
                 .apply();
         refreshPreviewLayout();
     }
 
     private Drawable createDeviceFrame(float density) {
+        int style = DeviceFrameDrawable.clampStyle(previewFrameStyle);
         GradientDrawable frame = new GradientDrawable();
         frame.setColor(previewFrameEnabled ? 0xff111318 : ThemeUtils.getColor(getContext(), R.attr.colorSurface));
-        frame.setCornerRadius((previewFrameEnabled ? 28f : 0f) * density);
+        frame.setCornerRadius(previewFrameEnabled ? DeviceFrameDrawable.radius(style, density) : 0f);
         frame.setStroke(previewFrameEnabled ? Math.max(1, Math.round(density)) : 0,
                 previewFrameEnabled ? 0xff2b2d33 : Color.TRANSPARENT);
         return frame;
@@ -1204,23 +1257,39 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             }
             for (int i = 0; i < deviceIds.length; i++) {
                 if (checkedId == deviceIds[i]) {
-                    applyDeviceSettings(sizes[i][0], sizes[i][1], previewFrameEnabled);
+                    applyDeviceSettings(sizes[i][0], sizes[i][1], previewFrameEnabled, previewFrameStyle);
                     break;
                 }
             }
         });
 
         content.findViewById(R.id.rotate_device).setOnClickListener(v -> {
-            applyDeviceSettings(previewHeightDp, previewWidthDp, previewFrameEnabled);
+            applyDeviceSettings(previewHeightDp, previewWidthDp, previewFrameEnabled, previewFrameStyle);
             customDevice.setText("Custom " + previewWidthDp + "×" + previewHeightDp);
             showCustomSize[0] = false;
             devices.check(R.id.device_custom);
             showCustomSize[0] = true;
         });
         ChipGroup frames = content.findViewById(R.id.frames);
-        frames.check(previewFrameEnabled ? R.id.frame_classic : R.id.frame_none);
-        frames.setOnCheckedStateChangeListener((group, checkedIds) ->
-                applyDeviceSettings(previewWidthDp, previewHeightDp, group.getCheckedChipId() == R.id.frame_classic));
+        int checkedFrameId = R.id.frame_none;
+        if (previewFrameEnabled) {
+            checkedFrameId = switch (DeviceFrameDrawable.clampStyle(previewFrameStyle)) {
+                case DeviceFrameDrawable.MODERN -> findFrameChipId(content, "frame_modern", R.id.frame_classic);
+                case DeviceFrameDrawable.TABLET -> findFrameChipId(content, "frame_tablet", R.id.frame_classic);
+                case DeviceFrameDrawable.NOTCH -> findFrameChipId(content, "frame_notch", R.id.frame_classic);
+                case DeviceFrameDrawable.ISLAND -> findFrameChipId(content, "frame_island", R.id.frame_classic);
+                default -> R.id.frame_classic;
+            };
+        }
+        frames.check(checkedFrameId);
+        frames.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            int checkedId = group.getCheckedChipId();
+            if (checkedId == R.id.frame_none) {
+                applyDeviceSettings(previewWidthDp, previewHeightDp, false, previewFrameStyle);
+                return;
+            }
+            applyDeviceSettings(previewWidthDp, previewHeightDp, true, resolveFrameStyleFromId(content, checkedId));
+        });
 
         MaterialButtonToggleGroup themes = content.findViewById(R.id.themes);
         int[] themeIds = {R.id.theme_app, R.id.theme_light, R.id.theme_dark};
@@ -1253,6 +1322,19 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             }
         });
         dialog.show();
+    }
+
+    private int findFrameChipId(View root, String name, int fallbackId) {
+        int id = root.getResources().getIdentifier(name, "id", root.getContext().getPackageName());
+        return id != 0 ? id : fallbackId;
+    }
+
+    private int resolveFrameStyleFromId(View root, int id) {
+        if (id == findFrameChipId(root, "frame_modern", -1)) return DeviceFrameDrawable.MODERN;
+        if (id == findFrameChipId(root, "frame_tablet", -1)) return DeviceFrameDrawable.TABLET;
+        if (id == findFrameChipId(root, "frame_notch", -1)) return DeviceFrameDrawable.NOTCH;
+        if (id == findFrameChipId(root, "frame_island", -1)) return DeviceFrameDrawable.ISLAND;
+        return DeviceFrameDrawable.CLASSIC;
     }
 
     private int[][] getPreviewDeviceSizes() {
@@ -1303,7 +1385,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                         heightInput.setError("Use 300-3000 dp");
                         return;
                     }
-                    applyDeviceSettings(width, height, previewFrameEnabled);
+                    applyDeviceSettings(width, height, previewFrameEnabled, previewFrameStyle);
                     customDevice.setText("Custom " + width + "×" + height);
                     dialog.dismiss();
                 }));
@@ -1358,12 +1440,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         previewPanX = Math.max(-limitX, Math.min(limitX, previewPanX + deltaX));
         previewPanY = Math.max(-limitY, Math.min(limitY, previewPanY + deltaY));
         screenContainer.setX(previewBaseX + previewPanX);
-        float contentLeft = previewBaseX + (previewFrameEnabled ? ViewUtil.dpToPx(getContext(), 5) : 0);
+        float contentLeft = previewBaseX + frameSidePx * frameScale;
         bgStatus.setX(contentLeft + previewPanX);
         toolbar.setX(bgStatus.getX());
         viewPane.setX(bgStatus.getX());
         screenContainer.setY(previewBaseY + previewPanY);
-        float top = previewBaseY + (previewFrameEnabled ? ViewUtil.dpToPx(getContext(), 5) : 0);
+        float top = previewBaseY + frameTopPx * frameScale;
         bgStatus.setY(top + previewPanY);
         if (bgStatus.getVisibility() == View.VISIBLE) top += bgStatus.getHeight() * bgStatus.getScaleY();
         toolbar.setY(top + previewPanY);
@@ -1388,8 +1470,8 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         if (palette != null) {
             palette.setVisibility(!previewFullscreen && !paletteHidden ? View.VISIBLE : View.GONE);
         }
-        previewTools.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
-        togglePalette.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
+        if (previewTools != null) previewTools.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
+        if (togglePalette != null) togglePalette.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
         toolbar.setVisibility(hasToolbar ? View.VISIBLE : View.GONE);
         bgStatus.setVisibility(isFullscreen ? View.GONE : View.VISIBLE);
 
@@ -1404,9 +1486,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                 + (toolbar.getVisibility() == View.VISIBLE ? toolBarHeight : 0);
         int availableWidth = Math.max(1, previewSurface.getWidth() - ViewUtil.dpToPx(getContext(), 32));
         int availableHeight = Math.max(1, previewSurface.getHeight() - ViewUtil.dpToPx(getContext(), 32));
-        int bezel = previewFrameEnabled ? ViewUtil.dpToPx(getContext(), 5) : 0;
-        int outerWidth = deviceWidth + bezel * 2;
-        int outerHeight = deviceHeight + bezel * 2;
+        int style = DeviceFrameDrawable.clampStyle(previewFrameStyle);
+        int sideBezel = previewFrameEnabled ? DeviceFrameDrawable.side(style, density) : 0;
+        int topBezel = previewFrameEnabled ? DeviceFrameDrawable.top(style, density) : 0;
+        int bottomBezel = previewFrameEnabled ? DeviceFrameDrawable.bottom(style, density) : 0;
+        int outerWidth = deviceWidth + sideBezel * 2;
+        int outerHeight = deviceHeight + topBezel + bottomBezel;
         float fitScale = Math.min(availableWidth / (float) outerWidth, availableHeight / (float) outerHeight);
         float scale = Math.max(0.25f, Math.min(2f, fitScale * previewZoom));
         int frameLeft = Math.round((previewSurface.getWidth() - outerWidth * scale) / 2f);
@@ -1418,15 +1503,21 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         screenContainer.setScaleX(scale);
         screenContainer.setScaleY(scale);
         screenContainer.setBackground(createDeviceFrame(density));
+        screenContainer.setForeground(previewFrameEnabled ? new DeviceFrameDrawable(style, density) : null);
+        screenContainer.setClipToOutline(previewFrameEnabled);
         screenContainer.setX(frameLeft + previewPanX);
         screenContainer.setY(frameTop + previewPanY);
+        frameSidePx = sideBezel;
+        frameTopPx = topBezel;
+        frameBottomPx = bottomBezel;
+        frameScale = scale;
         previewBaseX = frameLeft;
         previewBaseY = frameTop;
-        previewBaseWidth = previewSurface.getWidth();
-        previewBaseHeight = previewSurface.getHeight();
+        previewBaseWidth = Math.round(outerWidth * scale);
+        previewBaseHeight = Math.round(outerHeight * scale);
 
-        int contentLeft = frameLeft + bezel;
-        int currentY = frameTop + bezel;
+        int contentLeft = frameLeft + Math.round(sideBezel * scale);
+        int currentY = frameTop + Math.round(topBezel * scale);
         if (bgStatus.getVisibility() == View.VISIBLE) {
             bgStatus.setLayoutParams(new FrameLayout.LayoutParams(deviceWidth, statusBarHeight));
             bgStatus.setPivotX(0f);
