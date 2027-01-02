@@ -27,12 +27,11 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.EditText;
 import android.widget.CheckBox;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
@@ -42,7 +41,13 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
 import java.io.File;
@@ -175,6 +180,8 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     private int previewBaseHeight;
     private View previewTools;
     private TextView zoomPercentView;
+    private ImageButton togglePalette;
+    private boolean paletteHidden;
     private boolean zoomLocked;
 
     public ViewEditor(Context context) {
@@ -734,6 +741,8 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         previewSurface = findViewById(R.id.shape);
         previewSurface.setVisibility(View.GONE);
         findViewById(R.id.layout_palette).setVisibility(View.GONE);
+        togglePalette = findViewById(R.id.toggle_palette);
+        togglePalette.setOnClickListener(v -> setPaletteHidden(!paletteHidden));
         paletteGroup = findViewById(R.id.palette_group);
         previewTools = findViewById(R.id.preview_tools);
         zoomPercentView = findViewById(R.id.preview_zoom_percent);
@@ -1098,14 +1107,25 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         previewFullscreen = fullscreen;
         View palette = findViewById(R.id.layout_palette);
         if (fullscreen) {
-            previewPaletteVisibleBeforeFullscreen = palette.getVisibility() == View.VISIBLE;
+            previewPaletteVisibleBeforeFullscreen = !paletteHidden;
             palette.setVisibility(View.GONE);
             previewTools.setVisibility(View.GONE);
+            togglePalette.setVisibility(View.GONE);
         } else {
-            palette.setVisibility(previewPaletteVisibleBeforeFullscreen ? View.VISIBLE : View.GONE);
+            palette.setVisibility(previewPaletteVisibleBeforeFullscreen && !paletteHidden ? View.VISIBLE : View.GONE);
             previewTools.setVisibility(View.VISIBLE);
+            togglePalette.setVisibility(View.VISIBLE);
         }
         refreshPreviewLayout();
+    }
+
+    private void setPaletteHidden(boolean hidden) {
+        paletteHidden = hidden;
+        findViewById(R.id.layout_palette).setVisibility(hidden ? View.GONE : View.VISIBLE);
+        togglePalette.animate().rotation(hidden ? 0f : 180f).setDuration(180).start();
+        togglePalette.setContentDescription(hidden ? "Show widget panel" : "Hide widget panel");
+        isLayoutChanged = true;
+        requestLayout();
     }
 
     public boolean isPreviewFullscreen() {
@@ -1151,124 +1171,142 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     private void showCanvasSettings() {
-        LinearLayout content = new LinearLayout(getContext());
-        content.setOrientation(LinearLayout.VERTICAL);
-        int horizontalPadding = ViewUtil.dpToPx(getContext(), 24);
-        content.setPadding(horizontalPadding, ViewUtil.dpToPx(getContext(), 8), horizontalPadding, 0);
+        BottomSheetDialog dialog = new BottomSheetDialog(getContext());
+        View content = View.inflate(getContext(), R.layout.sheet_canvas_settings, null);
+        dialog.setContentView(content);
+        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        dialog.getBehavior().setSkipCollapsed(true);
 
-        TextView sizeLabel = new TextView(getContext());
-        sizeLabel.setText("Device preview size (dp)");
-        content.addView(sizeLabel);
-
-        LinearLayout dimensions = new LinearLayout(getContext());
-        dimensions.setOrientation(LinearLayout.HORIZONTAL);
-        EditText widthInput = createDimensionInput(String.valueOf(previewWidthDp), "Width");
-        EditText heightInput = createDimensionInput(String.valueOf(previewHeightDp), "Height");
-        dimensions.addView(widthInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams heightParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        heightParams.leftMargin = ViewUtil.dpToPx(getContext(), 12);
-        dimensions.addView(heightInput, heightParams);
-        content.addView(dimensions);
-
-        LinearLayout presets = new LinearLayout(getContext());
-        presets.setOrientation(LinearLayout.HORIZONTAL);
-        addDevicePreset(presets, widthInput, heightInput, "Phone", 360, 800);
-        addDevicePreset(presets, widthInput, heightInput, "Tablet", 800, 1280);
-        addDevicePreset(presets, widthInput, heightInput, "393x852", 393, 852);
-        content.addView(presets);
-
-        CheckBox frameCheck = new CheckBox(getContext());
-        frameCheck.setText("Show phone frame");
-        frameCheck.setChecked(previewFrameEnabled);
-        content.addView(frameCheck);
-
-        CheckBox gridCheck = new CheckBox(getContext());
-        gridCheck.setText("Show dotted grid");
-        gridCheck.setChecked(previewGridEnabled);
-        content.addView(gridCheck);
-
-        RadioGroup themeGroup = new RadioGroup(getContext());
-        themeGroup.setOrientation(LinearLayout.HORIZONTAL);
-        int[] themeIds = {View.generateViewId(), View.generateViewId(), View.generateViewId()};
-        String[] themeNames = {"System", "Light", "Dark"};
-        for (int i = 0; i < themeNames.length; i++) {
-            RadioButton radio = new RadioButton(getContext());
-            radio.setId(themeIds[i]);
-            radio.setText(themeNames[i]);
-            themeGroup.addView(radio);
+        ChipGroup devices = content.findViewById(R.id.devices);
+        Chip customDevice = content.findViewById(R.id.device_custom);
+        int[][] sizes = getPreviewDeviceSizes();
+        int[] deviceIds = {R.id.device_this, R.id.device_small, R.id.device_pixel, R.id.device_galaxy,
+                R.id.device_foldable, R.id.device_tablet};
+        int selectedDevice = -1;
+        for (int i = 0; i < sizes.length; i++) {
+            if (sizes[i][0] == previewWidthDp && sizes[i][1] == previewHeightDp) {
+                selectedDevice = i;
+                break;
+            }
         }
-        themeGroup.check(themeIds[Math.max(0, Math.min(2, previewTheme))]);
-        content.addView(themeGroup);
-
-        LinearLayout actions = new LinearLayout(getContext());
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView rotate = new TextView(getContext());
-        rotate.setText("Rotate device");
-        rotate.setGravity(Gravity.CENTER);
-        rotate.setPadding(ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10),
-                ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10));
-        rotate.setOnClickListener(v -> {
-            CharSequence width = widthInput.getText();
-            widthInput.setText(heightInput.getText());
-            heightInput.setText(width);
+        boolean[] showCustomSize = {true};
+        if (selectedDevice >= 0) {
+            devices.check(deviceIds[selectedDevice]);
+        } else {
+            customDevice.setText("Custom " + previewWidthDp + "×" + previewHeightDp);
+            devices.check(R.id.device_custom);
+        }
+        devices.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            int checkedId = group.getCheckedChipId();
+            if (checkedId == R.id.device_custom) {
+                if (showCustomSize[0]) showCustomDeviceSize(previewWidthDp, previewHeightDp, customDevice);
+                return;
+            }
+            for (int i = 0; i < deviceIds.length; i++) {
+                if (checkedId == deviceIds[i]) {
+                    applyDeviceSettings(sizes[i][0], sizes[i][1], previewFrameEnabled);
+                    break;
+                }
+            }
         });
-        actions.addView(rotate, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView fullscreen = new TextView(getContext());
-        fullscreen.setText(previewFullscreen ? "Exit full screen" : "Full screen");
-        fullscreen.setGravity(Gravity.CENTER);
-        fullscreen.setPadding(ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10),
-                ViewUtil.dpToPx(getContext(), 12), ViewUtil.dpToPx(getContext(), 10));
-        actions.addView(fullscreen, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(actions);
 
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(getContext())
-                .setTitle("Canvas and device")
-                .setView(content)
-                .setPositiveButton("Apply", null)
-                .setNegativeButton(R.string.common_word_cancel, null)
-                .create();
-        boolean[] enterFullscreen = {false};
-        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            int width;
-            int height;
-            try {
-                width = Integer.parseInt(widthInput.getText().toString().trim());
-                height = Integer.parseInt(heightInput.getText().toString().trim());
-            } catch (NumberFormatException exception) {
-                enterFullscreen[0] = false;
-                widthInput.setError("Enter a valid width");
-                heightInput.setError("Enter a valid height");
-                return;
+        content.findViewById(R.id.rotate_device).setOnClickListener(v -> {
+            applyDeviceSettings(previewHeightDp, previewWidthDp, previewFrameEnabled);
+            customDevice.setText("Custom " + previewWidthDp + "×" + previewHeightDp);
+            showCustomSize[0] = false;
+            devices.check(R.id.device_custom);
+            showCustomSize[0] = true;
+        });
+        ChipGroup frames = content.findViewById(R.id.frames);
+        frames.check(previewFrameEnabled ? R.id.frame_classic : R.id.frame_none);
+        frames.setOnCheckedStateChangeListener((group, checkedIds) ->
+                applyDeviceSettings(previewWidthDp, previewHeightDp, group.getCheckedChipId() == R.id.frame_classic));
+
+        MaterialButtonToggleGroup themes = content.findViewById(R.id.themes);
+        int[] themeIds = {R.id.theme_app, R.id.theme_light, R.id.theme_dark};
+        themes.check(themeIds[Math.max(0, Math.min(themeIds.length - 1, previewTheme))]);
+        themes.addOnButtonCheckedListener((group, checkedId, checked) -> {
+            if (!checked) return;
+            for (int i = 0; i < themeIds.length; i++) {
+                if (checkedId == themeIds[i]) {
+                    previewTheme = i;
+                    getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE).edit()
+                            .putInt("canvas_theme", previewTheme).apply();
+                    applyCanvasBackground();
+                    break;
+                }
             }
-            if (width < 200 || width > 2000) {
-                enterFullscreen[0] = false;
-                widthInput.setError("Use 200-2000 dp");
-                return;
-            }
-            if (height < 300 || height > 3000) {
-                enterFullscreen[0] = false;
-                heightInput.setError("Use 300-3000 dp");
-                return;
-            }
-            int theme = themeGroup.getCheckedRadioButtonId() == themeIds[1] ? 1
-                    : themeGroup.getCheckedRadioButtonId() == themeIds[2] ? 2 : 0;
-            applyDeviceSettings(width, height, frameCheck.isChecked());
-            previewGridEnabled = gridCheck.isChecked();
-            previewTheme = theme;
+        });
+
+        MaterialSwitch gridSwitch = content.findViewById(R.id.dot_grid);
+        gridSwitch.setChecked(previewGridEnabled);
+        gridSwitch.setOnCheckedChangeListener((button, checked) -> {
+            previewGridEnabled = checked;
             getContext().getSharedPreferences("design_preview", Context.MODE_PRIVATE).edit()
-                    .putBoolean("grid", previewGridEnabled)
-                    .putInt("canvas_theme", previewTheme)
-                    .apply();
+                    .putBoolean("grid", checked).apply();
             applyCanvasBackground();
-            if (enterFullscreen[0] && getContext() instanceof DesignActivity activity) {
+        });
+        content.findViewById(R.id.fullscreen).setOnClickListener(v -> {
+            dialog.dismiss();
+            if (getContext() instanceof DesignActivity activity) {
                 activity.setPreviewFullscreen(!activity.isPreviewFullscreen());
             }
-            dialog.dismiss();
-        }));
-        fullscreen.setOnClickListener(v -> {
-            enterFullscreen[0] = true;
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick();
         });
+        dialog.show();
+    }
+
+    private int[][] getPreviewDeviceSizes() {
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0f) density = 1f;
+        return new int[][]{
+                {Math.max(240, Math.round(getResources().getDisplayMetrics().widthPixels / density)),
+                        Math.max(400, Math.round(getResources().getDisplayMetrics().heightPixels / density))},
+                {360, 640}, {412, 915}, {384, 854}, {673, 841}, {800, 1280}
+        };
+    }
+
+    private void showCustomDeviceSize(int currentWidth, int currentHeight, Chip customDevice) {
+        LinearLayout content = new LinearLayout(getContext());
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        int padding = ViewUtil.dpToPx(getContext(), 24);
+        content.setPadding(padding, ViewUtil.dpToPx(getContext(), 8), padding, 0);
+        EditText widthInput = createDimensionInput(String.valueOf(currentWidth), "Width");
+        EditText heightInput = createDimensionInput(String.valueOf(currentHeight), "Height");
+        content.addView(widthInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams heightParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        heightParams.leftMargin = ViewUtil.dpToPx(getContext(), 12);
+        content.addView(heightInput, heightParams);
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(getContext())
+                .setTitle("Custom device size (dp)")
+                .setView(content)
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .setPositiveButton(R.string.common_word_apply, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    int width;
+                    int height;
+                    try {
+                        width = Integer.parseInt(widthInput.getText().toString().trim());
+                        height = Integer.parseInt(heightInput.getText().toString().trim());
+                    } catch (NumberFormatException exception) {
+                        widthInput.setError("Enter a valid width");
+                        heightInput.setError("Enter a valid height");
+                        return;
+                    }
+                    if (width < 200 || width > 2000) {
+                        widthInput.setError("Use 200-2000 dp");
+                        return;
+                    }
+                    if (height < 300 || height > 3000) {
+                        heightInput.setError("Use 300-3000 dp");
+                        return;
+                    }
+                    applyDeviceSettings(width, height, previewFrameEnabled);
+                    customDevice.setText("Custom " + width + "×" + height);
+                    dialog.dismiss();
+                }));
         dialog.show();
     }
 
@@ -1279,20 +1317,6 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         input.setHint(hint);
         input.setText(value);
         return input;
-    }
-
-    private void addDevicePreset(LinearLayout parent, EditText width, EditText height,
-                                 String label, int widthDp, int heightDp) {
-        TextView preset = new TextView(getContext());
-        preset.setText(label);
-        preset.setGravity(Gravity.CENTER);
-        preset.setPadding(ViewUtil.dpToPx(getContext(), 8), ViewUtil.dpToPx(getContext(), 8),
-                ViewUtil.dpToPx(getContext(), 8), ViewUtil.dpToPx(getContext(), 8));
-        preset.setOnClickListener(v -> {
-            width.setText(String.valueOf(widthDp));
-            height.setText(String.valueOf(heightDp));
-        });
-        parent.addView(preset, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     }
 
     private void showPreviewZoomDialog() {
@@ -1361,10 +1385,11 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             previewSurface.setVisibility(View.VISIBLE);
         }
         View palette = findViewById(R.id.layout_palette);
-        if (!previewFullscreen && palette != null && palette.getVisibility() != View.VISIBLE) {
-            palette.setVisibility(View.VISIBLE);
+        if (palette != null) {
+            palette.setVisibility(!previewFullscreen && !paletteHidden ? View.VISIBLE : View.GONE);
         }
         previewTools.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
+        togglePalette.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
         toolbar.setVisibility(hasToolbar ? View.VISIBLE : View.GONE);
         bgStatus.setVisibility(isFullscreen ? View.GONE : View.VISIBLE);
 

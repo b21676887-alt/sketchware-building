@@ -90,7 +90,6 @@ public class DefinitionBlockView extends BlockView {
     minSimpleWidth = (int)(minSimpleWidth * scale);
     minHatWidth = (int)(minHatWidth * scale);
     minCWidth = (int)(minCWidth * scale);
-    spacing = (int)(spacing * scale);
     String type = blockType;
     byte typeNum = 0;
     if (type.equals("b")) { typeNum = 1; }
