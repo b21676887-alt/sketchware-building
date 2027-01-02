@@ -10,8 +10,8 @@ import androidx.annotation.LayoutRes;
 
 public class ViewUtil {
 
-    public static float dpToPx(Context context, float value) {
-        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.getResources().getDisplayMetrics());
+    public static int dpToPx(Context context, float value) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.getResources().getDisplayMetrics());
     }
 
     public static View inflateLayout(Context context, @LayoutRes int layoutRes) {
