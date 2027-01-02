@@ -196,6 +196,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && isOnTogglePalette(event)) {
+            previewPinching = false;
+            previewPanning = false;
+            previewGestureStarted = false;
+            return super.dispatchTouchEvent(event);
+        }
         if (action == MotionEvent.ACTION_DOWN) {
             previewPinching = false;
             boolean blockedByControls = isInsidePreviewTools(event) || isOnTogglePalette(event);
@@ -209,7 +215,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             }
         }
 
-        if (previewGestureStarted && !zoomLocked) {
+        if (previewGestureStarted && !zoomLocked && previewScaleDetector != null) {
             previewScaleDetector.onTouchEvent(event);
         }
         if (previewGestureStarted && !zoomLocked && action == MotionEvent.ACTION_POINTER_DOWN
@@ -249,7 +255,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     private boolean isWithinPreviewSurface(MotionEvent event) {
-        if (previewSurface == null) return false;
+        if (previewSurface == null || previewSurface.getVisibility() != View.VISIBLE) return false;
         int[] location = new int[2];
         previewSurface.getLocationOnScreen(location);
         float x = event.getRawX();
@@ -522,9 +528,18 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     @Override
     public void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (isLayoutChanged) {
-            isLayoutChanged = false;
-            post(this::updateLayoutPreview);
+        if (isLayoutChanged && previewSurface != null) {
+            if (previewSurface.getWidth() > 0 && previewSurface.getHeight() > 0) {
+                isLayoutChanged = false;
+                previewSurface.post(this::updateLayoutPreview);
+            } else {
+                previewSurface.post(() -> {
+                    if (previewSurface.getWidth() > 0 && previewSurface.getHeight() > 0) {
+                        isLayoutChanged = false;
+                        updateLayoutPreview();
+                    }
+                });
+            }
         }
     }
 
@@ -754,10 +769,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         deleteText = findViewById(R.id.text_delete);
         deleteView = findViewById(R.id.delete_view);
         previewSurface = findViewById(R.id.shape);
-        previewSurface.setVisibility(View.GONE);
+        previewSurface.setVisibility(View.INVISIBLE);
         findViewById(R.id.layout_palette).setVisibility(View.GONE);
         togglePalette = findViewById(R.id.toggle_palette);
         if (togglePalette != null) {
+            togglePalette.setClickable(true);
+            togglePalette.setEnabled(true);
             togglePalette.setOnClickListener(v -> setPaletteHidden(!paletteHidden));
         }
         paletteGroup = findViewById(R.id.palette_group);
@@ -855,6 +872,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
         loadPreviewSettings(context);
         applyPaletteState(paletteHidden, false);
         initialDeleteViewUi();
+        previewSurface.post(() -> {
+            if (previewSurface.getWidth() > 0 && previewSurface.getHeight() > 0) {
+                isLayoutChanged = false;
+                updateLayoutPreview();
+            }
+        });
     }
 
     public void removeViews(ArrayList<ViewBean> views, boolean recordHistory) {
@@ -1075,6 +1098,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             isFullscreen = false;
         }
         isLayoutChanged = true;
+        refreshPreviewLayout();
     }
 
     public void updateSelection(String tag) {
@@ -1138,7 +1162,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             }
             applyPaletteState(paletteHidden, false);
             if (previewTools != null) previewTools.setVisibility(View.VISIBLE);
-            if (togglePalette != null) togglePalette.setVisibility(View.VISIBLE);
+            if (togglePalette != null) {
+                togglePalette.setVisibility(View.VISIBLE);
+                togglePalette.setEnabled(true);
+                togglePalette.setClickable(true);
+                togglePalette.bringToFront();
+            }
         }
         refreshPreviewLayout();
     }
@@ -1151,10 +1180,18 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
                     .putBoolean("palette_hidden", paletteHidden)
                     .apply();
         }
-        applyPaletteState(paletteHidden, true);
         previewPanX = 0f;
         previewPanY = 0f;
+        applyPaletteState(paletteHidden, true);
         refreshPreviewLayout();
+        if (previewSurface != null) {
+            previewSurface.post(() -> {
+                if (previewSurface.getWidth() > 0 && previewSurface.getHeight() > 0) {
+                    isLayoutChanged = false;
+                    updateLayoutPreview();
+                }
+            });
+        }
     }
 
     private void applyPaletteState(boolean hidden, boolean animate) {
@@ -1170,6 +1207,9 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             } else {
                 togglePalette.setRotation(targetRotation);
             }
+            togglePalette.setEnabled(true);
+            togglePalette.setClickable(true);
+            togglePalette.bringToFront();
             togglePalette.setContentDescription(hidden ? "Show widget panel" : "Hide widget panel");
         }
     }
@@ -1454,6 +1494,7 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     private boolean isOutsideDeviceFrame(MotionEvent event) {
+        if (screenContainer == null) return true;
         int[] location = new int[2];
         screenContainer.getLocationOnScreen(location);
         float x = event.getRawX();
@@ -1463,7 +1504,8 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
     }
 
     private void updateLayoutPreview() {
-        if (previewSurface != null && previewSurface.getVisibility() != View.VISIBLE) {
+        if (previewSurface == null || previewSurface.getWidth() <= 0 || previewSurface.getHeight() <= 0) return;
+        if (previewSurface.getVisibility() != View.VISIBLE) {
             previewSurface.setVisibility(View.VISIBLE);
         }
         View palette = findViewById(R.id.layout_palette);
@@ -1471,7 +1513,12 @@ public class ViewEditor extends RelativeLayout implements View.OnTouchListener {
             palette.setVisibility(!previewFullscreen && !paletteHidden ? View.VISIBLE : View.GONE);
         }
         if (previewTools != null) previewTools.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
-        if (togglePalette != null) togglePalette.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
+        if (togglePalette != null) {
+            togglePalette.setVisibility(previewFullscreen ? View.GONE : View.VISIBLE);
+            togglePalette.setEnabled(true);
+            togglePalette.setClickable(true);
+            togglePalette.bringToFront();
+        }
         toolbar.setVisibility(hasToolbar ? View.VISIBLE : View.GONE);
         bgStatus.setVisibility(isFullscreen ? View.GONE : View.VISIBLE);
 
