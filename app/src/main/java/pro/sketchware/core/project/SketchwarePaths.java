@@ -319,6 +319,15 @@ public class SketchwarePaths {
             case 46 -> "otpview";
             case 47 -> "codeview";
             case 48 -> "recyclerview";
+            case 49 -> "extendedfab";
+            case 51 -> "chip";
+            case 52 -> "chipgroup";
+            case 54 -> "materialswitch";
+            case 55 -> "materialtextview";
+            case 56 -> "shapeableimageview";
+            case 57 -> "slider";
+            case 67 -> "linearprogressindicator";
+            case 68 -> "circularprogressindicator";
             case 158 -> "constraintlayout";
             case 163 -> "framelayout";
             case 191 -> "include";

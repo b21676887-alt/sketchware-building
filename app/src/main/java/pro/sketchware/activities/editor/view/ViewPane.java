@@ -44,6 +44,7 @@ import androidx.core.widget.ImageViewCompat;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
+import com.google.android.material.slider.Slider;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import java.io.File;
@@ -447,6 +448,17 @@ public class ViewPane extends RelativeLayout {
             case ViewBeans.VIEW_TYPE_WIDGET_PATTERNLOCKVIEW -> new ItemPatternLockView(context);
             case ViewBeans.VIEW_TYPE_WIDGET_WAVESIDEBAR -> new ItemWaveSideBar(context);
             case ViewBeans.VIEW_TYPE_WIDGET_MATERIALBUTTON -> new ItemMaterialButton(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_EXTENDEDfab -> new ItemMaterialButton(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_CHIP -> material3LibraryManager.isMaterial3Enabled()
+                    ? new ItemChip(context) : new ItemCheckBox(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_CHIPGROUP -> new ItemLinearLayout(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_MATERIALSWITCH -> material3LibraryManager.isMaterial3Enabled()
+                    ? new ItemMaterialSwitch(context) : new ItemSwitch(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_MATERIALTEXTVIEW -> new ItemTextView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_SHAPEABLEIMAGEVIEW -> new ItemImageView(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_SLIDER -> new ItemMaterialSlider(context);
+            case ViewBeans.VIEW_TYPE_WIDGET_LINEARPROGRESSINDICATOR,
+                 ViewBeans.VIEW_TYPE_WIDGET_CIRCULARPROGRESSINDICATOR -> new ItemProgressBar(context);
             case ViewBeans.VIEW_TYPE_WIDGET_SIGNINBUTTON -> new ItemSignInButton(context);
             case ViewBeans.VIEW_TYPE_WIDGET_CIRCLEIMAGEVIEW -> new ItemCircleImageView(context);
             case ViewBeans.VIEW_TYPE_WIDGET_LOTTIEANIMATIONVIEW -> new ItemLottieAnimation(context);
@@ -720,8 +732,13 @@ public class ViewPane extends RelativeLayout {
             seekBar.setProgress(viewBean.progress);
             seekBar.setMax(viewBean.max);
         }
-        if (classInfo.isExactType("ProgressBar")) {
-            ((ItemProgressBar) view).setProgressBarStyle(viewBean.progressStyle);
+        if (view instanceof Slider slider) {
+            slider.setValueFrom(0f);
+            slider.setValueTo(Math.max(1, viewBean.max));
+            slider.setValue(Math.max(0, Math.min(slider.getValueTo(), viewBean.progress)));
+        }
+        if (view instanceof ItemProgressBar progressView) {
+            progressView.setProgressBarStyle(viewBean.progressStyle);
         }
         if (classInfo.isExactType("CalendarView")) {
             ((CalendarView) view).setFirstDayOfWeek(viewBean.firstDayOfWeek);
@@ -729,16 +746,15 @@ public class ViewPane extends RelativeLayout {
         if (classInfo.isExactType("AdView")) {
             ((ItemAdView) view).setAdSize(viewBean.adSize);
         }
-        if (classInfo.isExactType("CardView")) {
-            var cardView = (ItemCardView) view;
+        if (view instanceof ItemCardView cardView) {
             cardView.setContentPadding(viewBean.layout.paddingLeft, viewBean.layout.paddingTop, viewBean.layout.paddingRight, viewBean.layout.paddingBottom);
             updateCardView(cardView, injectHandler);
         }
         if (classInfo.isExactType("TabLayout")) {
             updateTabLayout((ItemTabLayout) view, injectHandler);
         }
-        if (classInfo.isExactType("MaterialButton")) {
-            updateMaterialButton((ItemMaterialButton) view, injectHandler);
+        if (view instanceof ItemMaterialButton materialButton) {
+            updateMaterialButton(materialButton, injectHandler);
         }
         if (classInfo.isExactType("SignInButton")) {
             ItemSignInButton button = (ItemSignInButton) view;
@@ -770,7 +786,7 @@ public class ViewPane extends RelativeLayout {
             if (!hasButtonSize) button.setSize(ItemSignInButton.ButtonSize.STANDARD);
             if (!hasColorScheme) button.setColorScheme(ItemSignInButton.ColorScheme.LIGHT);
         }
-        if (!classInfo.isExactType("CardView")) {
+        if (!(view instanceof ItemCardView)) {
             applyElevation(view, resolvePreviewElevation(injectHandler, viewBean.layout.elevation));
         }
         applyInjectedAttributes(view, viewBean);

@@ -63,6 +63,7 @@ import pro.sketchware.util.ViewUtil;
 import pro.sketchware.activities.editor.view.BuiltInWidgets;
 import pro.sketchware.core.project.WidgetCollectionManager;
 import pro.sketchware.core.codegen.XmlLayoutParser;
+import pro.sketchware.util.library.Material3LibraryManager;
 
 public class ViewEditorFragment extends DesignProjectFragment implements MenuProvider {
 
@@ -74,6 +75,7 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
     private ObjectAnimator showPropertyViewAnimator;
     private ObjectAnimator hidePropertyViewAnimator;
     private boolean isPropertyViewVisible;
+    private boolean wasPropertyViewVisibleBeforeFullscreen;
     private boolean isDragging = false;
     private String sc_id;
     private Runnable propertyPanelWarmUpRunnable;
@@ -302,6 +304,21 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         return projectFileBean;
     }
 
+    public void setPreviewFullscreen(boolean fullscreen) {
+        if (fullscreen) {
+            wasPropertyViewVisibleBeforeFullscreen = isPropertyViewVisible;
+            if (isPropertyViewVisible) togglePropertyView(false);
+        } else if (wasPropertyViewVisibleBeforeFullscreen) {
+            togglePropertyView(true);
+            wasPropertyViewVisibleBeforeFullscreen = false;
+        }
+        if (viewEditor != null) viewEditor.setPreviewFullscreen(fullscreen);
+    }
+
+    public boolean isPreviewFullscreen() {
+        return viewEditor != null && viewEditor.isPreviewFullscreen();
+    }
+
     public void setupPalette() {
         viewEditor.removeWidgetsAndLayouts();
         viewEditor.setPaletteLayoutVisible(View.VISIBLE);
@@ -333,7 +350,6 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         viewEditor.extraWidget("", "AutoCompleteTextView", "AutoCompleteTextView");
         viewEditor.extraWidget("", "MultiAutoCompleteTextView", "MultiAutoCompleteTextView");
         viewEditor.addWidget(PaletteWidget.WidgetType.a, "", "Button", "Button");
-        viewEditor.extraWidget("", "MaterialButton", "MaterialButton");
         viewEditor.addWidget(PaletteWidget.WidgetType.d, "", "ImageView", "default_image");
         viewEditor.extraWidget("", "CircleImageView", "default_image");
         viewEditor.addWidget(PaletteWidget.WidgetType.g, "", "CheckBox", "CheckBox");
@@ -350,8 +366,10 @@ public class ViewEditorFragment extends DesignProjectFragment implements MenuPro
         }
         widgetsCreatorManager.addWidgetsByTitle("Widgets");
 
-        viewEditor.paletteWidget.extraTitle("Material", 1);
+        boolean material3Enabled = new Material3LibraryManager(requireContext(), sc_id).isMaterial3Enabled();
+        viewEditor.paletteWidget.extraTitle(material3Enabled ? "Material 3" : "Material", 1);
         for (BuiltInWidgets.Preset preset : BuiltInWidgets.inSection(BuiltInWidgets.Section.MATERIAL_WIDGETS)) {
+            if (preset.requirement == BuiltInWidgets.Requirement.MATERIAL3 && !material3Enabled) continue;
             viewEditor.addPreset(preset, false);
         }
 

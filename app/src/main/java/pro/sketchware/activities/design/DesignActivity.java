@@ -155,6 +155,11 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     private MaterialButton btnRun;
     private MaterialButton btnOptions;
     private DesignEditorViewModel editorViewModel;
+    private View designAppBar;
+    private View designBottomBar;
+    private boolean previewFullscreen;
+    private int appBarVisibility = View.VISIBLE;
+    private int bottomBarVisibility = View.VISIBLE;
     private TextView fileName;
     private String currentJavaFileName;
     private ViewEditorFragment viewTabAdapter;
@@ -433,6 +438,25 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         viewTabAdapter.togglePropertyView(false);
     }
 
+    public boolean isPreviewFullscreen() {
+        return previewFullscreen;
+    }
+
+    public void setPreviewFullscreen(boolean fullscreen) {
+        if (previewFullscreen == fullscreen) return;
+        previewFullscreen = fullscreen;
+        if (fullscreen) {
+            appBarVisibility = designAppBar == null ? View.VISIBLE : designAppBar.getVisibility();
+            bottomBarVisibility = designBottomBar == null ? View.VISIBLE : designBottomBar.getVisibility();
+            if (designAppBar != null) designAppBar.setVisibility(View.GONE);
+            if (designBottomBar != null) designBottomBar.setVisibility(View.GONE);
+        } else {
+            if (designAppBar != null) designAppBar.setVisibility(appBarVisibility);
+            if (designBottomBar != null) designBottomBar.setVisibility(bottomBarVisibility);
+        }
+        if (viewTabAdapter != null) viewTabAdapter.setPreviewFullscreen(fullscreen);
+    }
+
     private void saveChangesAndCloseProject() {
         showLoadingDialog();
         projectController.saveAndClose();
@@ -482,6 +506,8 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
             public void handleOnBackPressed() {
                 if (drawer.isDrawerOpen(GravityCompat.END)) {
                     drawer.closeDrawer(GravityCompat.END);
+                } else if (previewFullscreen) {
+                    setPreviewFullscreen(false);
                 } else if (viewTabAdapter.isPropertyViewVisible()) {
                     hideViewPropertyView();
                 } else {
@@ -519,6 +545,8 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         prefP1 = new SharedPrefsHelper(getApplicationContext(), "P1");
         prefP12 = new SharedPrefsHelper(getApplicationContext(), "P12");
 
+        designAppBar = findViewById(R.id.design_appbar);
+        designBottomBar = findViewById(R.id.bottom_bar);
         toolbar = findViewById(R.id.toolbar);
         toolbar.setSubtitle(sc_id);
         setSupportActionBar(toolbar);

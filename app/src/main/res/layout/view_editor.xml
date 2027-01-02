@@ -43,6 +43,72 @@
         android:forceDarkAllowed="false"
         tools:ignore="UnusedAttribute" />
 
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/preview_tools"
+        android:layout_width="wrap_content"
+        android:layout_height="38dp"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentEnd="true"
+        android:layout_margin="8dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="?attr/colorSurfaceContainer"
+        app:cardCornerRadius="19dp"
+        app:cardElevation="2dp"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/preview_zoom_out"
+                android:layout_width="36dp"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Zoom out"
+                android:gravity="center"
+                android:text="-"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/preview_zoom_percent"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="Reset zoom; long press for zoom options"
+                android:gravity="center"
+                android:minWidth="48dp"
+                android:text="100%"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/preview_zoom_in"
+                android:layout_width="36dp"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Zoom in"
+                android:gravity="center"
+                android:text="+"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="18sp" />
+
+            <ImageView
+                android:id="@+id/preview_canvas_settings"
+                android:layout_width="38dp"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Canvas and device settings"
+                android:padding="9dp"
+                android:src="@drawable/ic_mtrl_devices"
+                app:tint="?attr/colorOnSurface" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
 
     <pro.sketchware.activities.editor.view.ViewDummy
         android:id="@+id/dummy"
